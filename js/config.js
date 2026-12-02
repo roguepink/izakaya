@@ -326,7 +326,7 @@ var SHOP = {
   },
   FACES: [['nosegl', '🥸 鼻メガネ'], ['starglass', '⭐ 星メガネ'], ['heartglass', '💖 ハートメガネ']],
 
-  /* ノブさんの声を録音してある言葉の id(大将の声「ノブの声(録音)」で使う)。録音ページ rec.html で録って、voice/nobu/ に置く。
+  /* ノブさんの声を録音してある言葉の id(大将の声「ノブの声」で使う)。12-01 から全部 Bの声(tools/make-nobu-b.py)。前の本人の録音は izakaya-voice-raw/mae-no-koe に保管。
      ここにない言葉は、代わりの声(落ち着いた男性)で読む */
   /* 大将ノブの顔・髪型(ノブさんが 11-21 に選んだ: 9番 + まゆ・ひげを組み合わせ)。ノブさん本人が大将のときだけ。お客さんは選べない */
   /* ミニゲームの一覧(ノブさん 2026-11-22「今日のゲームはこれ、と出したい」)。1本 = games/<id>.js の1ファイル。遊ぶときだけ読みこむ。
@@ -343,7 +343,7 @@ var SHOP = {
     { id: '_template', name: '焼き鳥タップ(お手本)', icon: '🍢', sec: 20, file: 'games/_template.js', note: '新しいゲームの お手本', off: true }
   ],
   NOBU_FACE: { hair: 'n2', brow: 'k4', eye: 'e2', nose: 2, beard: 'b1', beardColor: '#4a4542', face: 'tall', skin: 2, mouth: 'nsmile', headColor: '#2a3a6a', backText: 'のぶ' },   // 11-22 ノブさんが決めた: 顔は 髪を横に流す(8番)で統一。服の基本は 紺の法被+藍のはちまき+背中「のぶ」(6番)。はちまきの色・背中の文字は 着がえで 変えられる
-  NOBU_VOICE: ['irasshai', 'o_okaeri', 'o_nani', 'haiyo', 'omachi', 'o_service', 'o_shosho', 'o_atsui', 'o_kanpai', 'o_iine', 'o_moriagari', 'o_omedeto', 'o_okawari', 'o_arigato', 'o_maido', 'o_goyukkuri', 'lastcall', 'mataokoshi', 'o_kiwotsukete', 'oyasumi', 'o_photo', 'o_cheese']
+  NOBU_VOICE: ['irasshai', 'o_merry', 'o_akeome', 'o_hbd', 'o_matakite', 'o_okaeri', 'o_nani', 'haiyo', 'omachi', 'o_service', 'o_shosho', 'o_atsui', 'o_kanpai', 'o_iine', 'o_moriagari', 'o_omedeto', 'o_okawari', 'o_arigato', 'o_maido', 'o_goyukkuri', 'lastcall', 'mataokoshi', 'o_kiwotsukete', 'oyasumi', 'o_photo', 'o_cheese']
 };
 SHOP.GUEST_PHRASES.forEach(function (p) { p.who = 'guest'; });
 SHOP.OWNER_PHRASES.forEach(function (p) { p.who = 'owner'; });

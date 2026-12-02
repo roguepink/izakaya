@@ -418,3 +418,9 @@
 
 ## 2026-11-25 説明書に「おためし中」の一言
 - guide.html の「お店を開く」の上に「今は おためし中・ほかの人とは つながりません」(.trial)。**Firebase でつないで本番にしたら、この一言を消す。**
+
+## 2026-12-02 大将の声を全部「Bの声」に(ノブさん 12-01 指示)
+- tools/make-nobu-b.py で 453こ(いつもの26+季節など427)を作った → ~/claude-work/izakaya-voice-raw/b/out(1,971クレジット)。聞き比べ https://claude.ai/artifact/EUYegEiTpoPUGBVnekJyuu (db marks/<id>)。
+- 前の声は消さずに保管: 本人の録音22 → izakaya-voice-raw/mae-no-koe/honnin-rokuon、前の声のまね452 → mae-no-koe/clone-mae。
+- 枝 kongo-c: 録音ページの声(このスマホの中)は鳴らさない(USE_LOCAL_REC=false)・録音ボタンを隠す(ページは残す)・声の名前「ノブの声」・NOBU_VOICE に4こ追加・make-owner-lib.py の元を b/out に。
+- 次: ノブさんの ○× → × を make-nobu-b.py make <id> で作り直し → voice/nobu/<id>.m4a(26こ)を B に差しかえ・make-owner-lib.py → 本番。

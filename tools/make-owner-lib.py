@@ -15,7 +15,7 @@
 """
 import json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.expanduser('~/claude-work/izakaya-voice-raw/clone/out')
+SRC = os.path.expanduser('~/claude-work/izakaya-voice-raw/b/out')   # 12-01 Bの声(make-nobu-b.py)。前の声は ../mae-no-koe/clone-mae に保管
 FINAL = os.path.join(ROOT, 'docs/kotoba/final.json')
 DROP = os.path.join(ROOT, 'docs/kotoba/drop.txt')
 OUTJS = os.path.join(ROOT, 'js/owner-lib.js')

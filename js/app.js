@@ -294,6 +294,9 @@
   }
   /* 大将のスマホでは、録音ページ(owner/rec.html)で録ったノブさんの声を、取りこむ前からすぐ鳴らせる。
      ほかの人のスマホに届くのは、Claude が voice/nobu/ に取りこんでから */
+  /* 12-01 ノブさん「大将の声は全部 Bの声に。前の録音は残すけど 使われないように」→ 録音ページで録った声(このスマホの中)は鳴らさない。
+     録音そのものは消さずに このスマホの中に残る。また使うときは true に */
+  var USE_LOCAL_REC = false;
   var localNobu = {};
   function loadLocalNobu() {
     if (!OWNER_MODE || !window.indexedDB) return;
@@ -312,7 +315,7 @@
   function voiceFiles(ph, voiceId) {   // 鳴らす順の候補
     var owner = ph.who === 'owner', v = AVATAR.voiceOf(voiceId, owner), L = [];
     if (ph.lib) return { files: v.rec ? ['voice/nobu/' + ph.id + '.m4a'] : [], v: v, quiet: true };   // 声のまねの言葉(11-24): ノブの声のときだけ鳴らす。ほかの声の大将は 吹き出しの文字だけ
-    if (v.rec) { if (localNobu[ph.id]) L.push(localNobu[ph.id]); if ((SHOP.NOBU_VOICE || []).indexOf(ph.id) >= 0) L.push('voice/' + v.id + '/' + ph.id + '.m4a'); v = AVATAR.voiceOf(v.fallback, owner); }
+    if (v.rec) { if (USE_LOCAL_REC && localNobu[ph.id]) L.push(localNobu[ph.id]); if ((SHOP.NOBU_VOICE || []).indexOf(ph.id) >= 0) L.push('voice/' + v.id + '/' + ph.id + '.m4a'); v = AVATAR.voiceOf(v.fallback, owner); }
     if (v.tts) L.push('voice/' + v.id + '/' + ph.id + '.m4a');
     return { files: L, v: v };
   }
@@ -2425,7 +2428,7 @@
         osec('make', '🏮 お店づくり', '雰囲気・看板・席の数・大将の見た目',
           myShopHTML() + moodSheetHTML() + (full ? seatSheetHTML() : '') +
           '<div class="sh-sec">👕 大将の見た目</div><div class="btn-row"><button id="ownerLook">👕 着がえる(アバターを変える)</button></div>' +
-          (ROLE === 'nobu' ? '<div class="sh-sec">🎙 大将の声</div><div class="btn-row"><button id="recBtn">🎙 ノブの声を録音する</button></div><p class="small-note">大将の決まり文句を、ノブさんの声で録れます。録った声は、このスマホではすぐ流れます(大将の声を「ノブの声(録音)」にしたとき)。みんなに聞こえるようにするには「まとめて送る」→ Google ドライブの「居酒屋ノブの声」フォルダに保存 → Claude に「声入れたよ」と伝えてください。</p>' : '') +   // 録音は ノブさんだけ(バトンタッチ・マスターの人には出さない)
+          (false && ROLE === 'nobu' ? '<div class="sh-sec">🎙 大将の声</div><div class="btn-row"><button id="recBtn">🎙 ノブの声を録音する</button></div><p class="small-note">大将の決まり文句を、ノブさんの声で録れます。録った声は、このスマホではすぐ流れます(大将の声を「ノブの声(録音)」にしたとき)。みんなに聞こえるようにするには「まとめて送る」→ Google ドライブの「居酒屋ノブの声」フォルダに保存 → Claude に「声入れたよ」と伝えてください。</p>' : '') +   // 録音は ノブさんだけ(バトンタッチ・マスターの人には出さない)
           (ROLE === 'nobu' ? '<div class="sh-sec">📅 お店の予定</div><div class="btn-row"><button id="planBtn">📅 お店の予定・マスター交代・席の数</button></div>' : '<p class="small-note">お店の予定は ノブさんだけが直せます。</p>')) +
         osec('end', '🌙 おしまい', '閉店・会話を全部消す(気をつけて)',
           full ? ((opn || LOCAL ? '<div class="btn-row"><button id="closeBtn" class="red">🌙 閉店する</button></div><p class="small-note">会話と料理を片づけて、お店を閉めます。</p>' : '') +
