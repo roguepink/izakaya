@@ -970,7 +970,7 @@ function buildTop(body, a, f, cc) {
       crossCollar(shade(cc, 0.78), kim ? 0.036 : 0.028); if (kim) [-1, 1].forEach((q) => put(onChest(shapeGeo([[0, 0], [q * 0.011, 0], [-q * 0.049 + q * 0.011, -0.21], [-q * 0.049, -0.21]], 0.003, 0.0008), f, q * 0.035, 0.43, 0.009 + (q > 0 ? 0.004 : 0)), '#fbf8ef'));   // えり + 白い半えり(重ねて ちらついていた)
       const obi = (y, h, color, out) => { const r = torsoR(f, y) + out; const m = tm(new THREE.CylinderGeometry(r, r, h, 28, 1, true), color, 0, y, 0, 0.002); m.scale.z = 0.74; body.add(m); };
       obi(0.17, kim ? 0.1 : 0.075, kim ? '#e8c06a' : '#c8304a', 0.022); obi(0.17, 0.012, kim ? '#c8304a' : '#f6e27a', 0.027);
-      if (kim) [-1, 1].forEach((d) => { const t = tm(new THREE.TorusGeometry(0.064, 0.0065, 7, 30), '#d0283a', d * 0.098, 0.352, 0.004, 0.0015); t.scale.set(1, 1.05, 2); t.rotation.set(0, Math.PI / 2, 0); const g = new THREE.Group(); g.position.copy(t.position); t.position.set(0, 0, 0); g.rotation.z = d * 0.42; g.add(t); body.add(g); });   // たすき(肩に かかる 赤い ひも)
+      if (kim) [-1, 1].forEach((d) => { const t = tm(new THREE.TorusGeometry(0.068, 0.006, 7, 34), '#d0283a', d * 0.1, 0.332, 0.003, 0.0015); t.scale.set(1, 1.34, 2.1); t.rotation.set(0, Math.PI / 2, 0); const g = new THREE.Group(); g.position.copy(t.position); t.position.set(0, 0, 0); g.rotation.z = d * 0.36; g.add(t); body.add(g); });   // たすき(肩に かかる 赤い ひも)
       else [[-0.07, 0.33], [0.055, 0.3], [-0.035, 0.07], [0.08, 0.06], [0.0, 0.37]].forEach(([x, y]) => {
         for (let k = 0; k < 5; k++) { const an = k / 5 * Math.PI * 2; put(onChest(new THREE.CircleGeometry(0.008, 10), f, x + Math.cos(an) * 0.009, y + Math.sin(an) * 0.009, 0.005), '#fbf6ee', 0); }
         put(onChest(new THREE.CircleGeometry(0.005, 8), f, x, y, 0.007), '#f2c84a', 0);
@@ -1244,9 +1244,18 @@ function hatOut(h, w) {   // 帽子の内がわから どれだけ はみ出し�
     const k = h.r * 0.95 / len; return [len - h.r * 0.98, w.clone().multiplyScalar(k)];
   }
   if (h.kind === 'cyl') {   // 筒(板前帽): 筒の下より上で、外に出た点を 中へ
-    if (w.y < -h.h / 2) return [0, null];
+    if (w.y < -h.h / 2) {   // 帽子のすぐ下: 短い前髪の先は 帽子の中へ しまう。横の髪は ふちから なだらかに 出す(12-29)
+      const dn = -h.h / 2 - w.y, r0 = Math.hypot(w.x, w.z) || 1e-6; if (dn > 0.07) return [0, null];
+      if (dn < 0.034 && w.z > h.r * 0.5) return [0.01, new THREE.Vector3(w.x * 0.86, -h.h / 2 + 0.02, w.z * 0.86)];
+      const lim = h.r * 0.955 + dn * 1.1, k = lim / r0; return r0 > lim ? [r0 - lim, new THREE.Vector3(w.x * k, w.y, w.z * k)] : [0, null];
+    }
     const rr = Math.hypot(w.x, w.z) || 1e-6, out = Math.max(rr - h.r * 0.97, w.y - h.h / 2 * 0.97);   // 横か 天井から 出ている
     const k = Math.min(rr, h.r * 0.94) / rr; return [out, new THREE.Vector3(w.x * k, Math.min(w.y, h.h / 2 * 0.92), w.z * k)];
+  }
+  if (h.kind === 'band') {   // はちまき: 輪(z=0)の近くの髪を 輪の内がわへ。上下に はなれるほど ゆるめる
+    const z = Math.abs(w.z); if (z > 0.08) return [0, null];
+    const rr = Math.hypot(w.x, w.y) || 1e-6, lim = h.r * 0.985 + Math.max(0, z - 0.024) * 1.3, out = rr - lim, k = lim / rr;
+    return out > 0 ? [out, new THREE.Vector3(w.x * k, w.y * k, w.z)] : [0, null];
   }
   return [0, null];
 }
@@ -1537,6 +1546,7 @@ function buildAcc(head, body, a, R, f) {
         const rr = Rb * (nb ? (a.face === 'long' ? 0.97 : a.face === 'tall' ? 0.97 : 0.995) : 1.04), hold = new THREE.Group(); hold.position.y = Rb * (0.3 + up); hold.rotation.x = Math.PI / 2 + tlt; if (nb) hold.scale.x = a.face === 'long' ? 0.93 : a.face === 'tall' ? 0.92 : 0.955; head.add(hold);   // 大将ノブ: 面長のときは横はばが せまいので 横を しぼる(浮かないように)
         if (a.head === 'nejiri') [[hc, 0], ['#3a4f8e', Math.PI]].forEach(([c, ph]) => { const L = []; for (let k = 0; k < 168; k++) { const an = k / 168 * Math.PI * 2, q = an * 15 + ph; L.push(new THREE.Vector3(Math.cos(an) * (rr + Math.cos(q) * 0.0085), Math.sin(an) * (rr + Math.cos(q) * 0.0085), Math.sin(q) * 0.0085)); } hold.add(tm(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L, true), 168, 0.0125, 6, true), c, 0, 0, 0, c === hc ? 0.002 : 0)); });   // 白と紺の布を ねじり合わせる
         else { const bg = new THREE.TorusGeometry(rr, 0.0105, 8, 44); bg.scale(1, 1, 1.75); hold.add(tm(bg, hc, 0, 0, 0, 0.003)); }
+        if (!nb) regHat(head, hold, { kind: 'band', r: rr });   // 髪を はちまきで しめる(長い髪のとき 髪の中に かくれて 途中で切れて見えた 12-29)
         const bz = -(f ? rr * 0.86 : rr + 0.008), by = Rb * (0.3 + up) + Math.sin(tlt) * rr, kn = tm(new THREE.SphereGeometry(0.021, 12, 9), hc, 0, by, bz, 0.002); kn.scale.set(1.2, 0.9, 0.8); head.add(kn);
         [-1, 1].forEach((d) => { const tl = tm(new THREE.SphereGeometry(0.045, 12, 8), hc, d * 0.034, by - 0.04, bz - 0.005, 0.002); tl.scale.set(0.42, 1.1, 0.13); tl.rotation.z = d * 0.55; head.add(tl); });
         break; }

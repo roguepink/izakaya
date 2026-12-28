@@ -1807,7 +1807,7 @@
   function layoutTags(reqs, size, clampX, put0) {
     var topEl = document.querySelector('.topbar'), topLim = (topEl && topEl.offsetParent ? topEl.getBoundingClientRect().bottom : 40) + 4, placed = [];
     var obs = [], land = innerWidth > innerHeight;   // 上の帯と、横向きの上のボタン列。名札が その下に もぐらないように(11-23)
-    [topEl, land ? document.querySelector('.side') : null].forEach(function (el) { if (el && el.offsetParent) { var rr = el.getBoundingClientRect(); if (rr.height) obs.push({ x0: rr.left, x1: rr.right, y1: rr.bottom }); } });
+    [topEl, land ? document.querySelector('.side') : null, document.querySelector('.np'), document.querySelector('#npSkip')].forEach(function (el) { if (el && el.offsetParent) { var rr = el.getBoundingClientRect(); if (rr.height) obs.push({ x0: rr.left, x1: rr.right, y1: rr.bottom }); } });
     var down = function (x, y, s) { obs.forEach(function (o) { if (x - s[0] / 2 < o.x1 && x + s[0] / 2 > o.x0 && y - s[1] < o.y1) y = Math.max(y, o.y1 + s[1] + 3); }); return y; };
     var under = function (x, y, s) { return obs.some(function (o) { return x - s[0] / 2 < o.x1 && x + s[0] / 2 > o.x0 && y - s[1] < o.y1; }); };
     var hit = function (x, y, s) { for (var i = 0; i < placed.length; i++) { var q = placed[i]; if (x - s[0] / 2 < q.x1 + 2 && x + s[0] / 2 > q.x0 - 2 && y - s[1] < q.y1 + 1 && y > q.y0 - 1) return q; } return null; };
@@ -1820,6 +1820,10 @@
         var c2 = r.cls + ' moved', s2 = size(r.key, c2, r.text, r.click), x2 = clampX(r.p.x, s2[0]), y2 = down(x2, r.p.y, s2), g = 0;
         while ((q = hit(x2, y2, s2)) && g++ < 40) y2 = q.y0 - 2;
         if (!q && y2 - s2[1] >= topLim && !under(x2, y2, s2)) { cls = c2; s = s2; x = x2; y = y2; }
+        else {   // 上に 入らないときは 下の あいた所へ(小さい画面で 大将の名札に 重なっていた 12-29)
+          var y3 = y, g3 = 0; while ((q = hit(x2, y3, s2)) && g3++ < 40) y3 = q.y1 + s2[1] + 3;
+          if (!q && y3 < innerHeight * 0.6) { cls = c2; s = s2; x = x2; y = y3; }
+        }
       }
       put0(r.key, cls, r.text, { x: x, y: y }, r.click);
       placed.push({ x0: x - s[0] / 2, x1: x + s[0] / 2, y0: y - s[1], y1: y });
@@ -3760,7 +3764,7 @@
   function renderReserve() {
     var s = reserveSession(), n = now(), html = '';
     var me = myAvatar();
-    html += '<div class="rs-me"><canvas id="rsFace" width="96" height="96"></canvas><div><b>' + esc(sama(ME.name)) + '</b><small>この姿で予約します</small></div><button id="rsAv">着がえる</button></div>';
+    html += '<div class="rs-me"><canvas id="rsFace" width="96" height="96"></canvas><div><b>' + esc(sama(ME.name)) + '</b><small>この姿で予約</small></div><button id="rsAv">着がえる</button></div>';
     if (!s) html += '<p class="rs-help">予約できる回がありません。</p>';
     else if (!LOCAL && n < reserveOpenAt(s)) {
       html += '<div class="rs-day"><div class="rs-date">' + fmtDay(s.start) + ' ' + fmtTime(s.start) + '〜' + fmtTime(s.end) + '</div>' +
@@ -4102,6 +4106,7 @@
     clearTimeout(toastWait); if (hold > 0) { toastWait = setTimeout(function () { toast(t, ms); }, hold + 60); return; }   // 「取り消す」を 押す前に 消えていた(12-29)
     toastTill = Date.now() + (ms || 2600);
     el.textContent = t; el.classList.remove('hidden'); placeToast(el);
+    clearInterval(el._pl); el._pl = setInterval(function () { if (el.classList.contains('hidden')) clearInterval(el._pl); else placeToast(el); }, 300);   // 会話が ふえて ボタンが 上へ動いても 重ならない
     if (label) { var b = document.createElement('button'); b.className = 'toast-btn'; b.textContent = label; b.onclick = function (e) { e.stopPropagation(); el.classList.add('hidden'); fn(); }; el.appendChild(b); }
     el.classList.toggle('has-btn', !!label);
     clearTimeout(toastT); toastT = setTimeout(function () { el.classList.add('hidden'); }, ms || 2600);
