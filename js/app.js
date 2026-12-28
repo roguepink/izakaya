@@ -2304,7 +2304,7 @@
       html += '<div class="sh-sec">🔊 音の大きさ</div><div class="vol">🔈<input id="volIn" type="range" min="0" max="1" step="0.05" value="' + vol + '">🔊</div>';
       html += '<div class="sh-sec">🔋 画面の動き</div><div class="btn-row perf-row">' + ['eco', 'normal', 'smooth'].map(function (k) { return '<button data-perf="' + k + '" class="' + (k === perfMode ? 'red' : 'gray') + '">' + PERF[k].name + '</button>'; }).join('') + '</div><p class="small-note">熱くなる・電池が気になるときは 省エネに。</p>';
       var sp = sidePick();
-      html += '<div class="sh-sec">📌 右に出すボタン(' + sp.length + ' / ' + SIDE_MAX + ')</div><div class="side-pick">' + SIDE_CAND.map(function (x) { var on = sp.indexOf(x[0]) >= 0; return '<button data-side="' + x[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '"><span>' + ICON.of(x[0], x[1]) + '</span>' + x[2] + (on ? ' ✓' : '') + '</button>'; }).join('') +
+      html += '<div class="sh-sec">📌 右に出すボタン(' + sp.length + ' / ' + SIDE_MAX + ')</div><div class="side-pick">' + SIDE_CAND.map(function (x) { var on = sp.indexOf(x[0]) >= 0; return '<button data-side="' + x[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '"><span>' + ICON.of(x[0], x[1]) + '</span>' + x[2] + '</button>'; }).join('') +
         '</div><p class="small-note">押すと、右の列に出す・しまう が切りかわります。しまった物は「☰ ほか」の中にあります。<button id="sideReset" class="linkish">はじめの並びに戻す</button></p>';
       html += '<p class="small-note">どれも このスマホだけの設定です。</p>';
     }

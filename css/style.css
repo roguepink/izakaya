@@ -930,3 +930,12 @@ button.chip.on { background: rgba(232,163,61,.9); color: var(--ink); } button.ch
 .mk-sexpick small, .mk-sexpick p { text-wrap: balance; word-break: auto-phrase; }
 .rs-me small { white-space: nowrap; }
 @media (orientation: portrait) { .np-row { max-width: calc(100vw - 88px); } .np { min-width: 0; overflow: hidden; } }
+/* 板の中の 言葉のボタン: 板と同じ色で ボタンに見えなかった(12-29) */
+#shBody .ph-grid button { background: #fffaf0; border: 2px solid #e3cfa4; min-height: 48px; text-align: center; text-wrap: balance; word-break: auto-phrase; }
+#shBody .ph-grid button:active { background: #ffd27a; border-color: #c8261c; }
+.ph-chips + .btn-row { margin-top: 10px; }
+#emptyNote { text-wrap: balance; word-break: auto-phrase; }
+.side-pick button { position: relative; min-height: 46px; }
+.side-pick button.on::after { content: '✓'; position: absolute; top: -6px; right: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+/* 言葉の途中で 改行しない(iPhone は auto-phrase が効かないので、空白と「、」で 折る) */
+#emptyNote, #emptyNote small, .toast, #shBody .ph-grid button { word-break: keep-all; overflow-wrap: anywhere; }
