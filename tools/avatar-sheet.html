@@ -8,6 +8,7 @@ const T = IZ3D.THREE, Q = new URLSearchParams(location.search), G = (k, d) => Q.
 let L = []; const P = AVATAR.PRESETS;
 if (G('m') === 'nobu') L = [Object.assign(JSON.parse(JSON.stringify(AVATAR.OWNER)), { special: 'nobu', sex: 'm' })];
 else if (G('m') === 'ai') L = ['bob', 'long', 'ponytail'].map((h, i) => Object.assign({ sex: 'f', special: 'ai', aiEyes: 1, aiDress: i === 0 ? 1 : 0 }, P.f[1], { hair: h }));
+else if (G('m') === 'aitops') L = G('ids').split(',').filter(Boolean).map((t, i) => Object.assign({ sex: 'f', special: 'ai', aiEyes: 1 }, P.f[1], { hair: ['bob', 'long', 'ponytail', 'halfup'][i % 4], aiFit: t.replace('ai_', '') }));
 else if (G('k')) { const s = G('sex', 'f'), k = G('k'); const arr = AVATAR.SEX[s][k] || AVATAR.COMMON[k]; L = arr.map((x) => Object.assign({ sex: s }, P[s][s === 'f' ? 1 : 0], { acc: 'none' }, { [k]: Array.isArray(x) ? x[0] : x.id ?? x })); }
 else ['f', 'm'].forEach((s) => P[s].forEach((p) => L.push(Object.assign({ sex: s }, p))));
 L = L.slice(+G('i', 0), +G('i', 0) + +G('n', 99)).map((a) => Object.assign(a, J));

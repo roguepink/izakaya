@@ -988,6 +988,17 @@ function weld(g) {
   const J = []; const at = (k) => (g.index ? I[g.index.getX(k)] : I[k]), n = g.index ? g.index.count : p.count; for (let k = 0; k < n; k += 3) { const a = at(k), b = at(k + 1), c = at(k + 2); if (a !== b && b !== c && a !== c) J.push(a, b, c); }
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(J); o.computeVertexNormals(); return o;
 }
+/* 布の つつ: 道すじ [前へ, 高さ, 曲がり, 横はば, 厚み] を なめらかに つなぐ(スカート・ズボン 2026-12-29)。sq: 小さいほど 四角い・dip: 上のまん中の へこみ */
+function clothTube(KEY, NU, NV, sq, dip) {
+  const pos = [], uv = [], idx = [], cr = [0, 1, 2, 3, 4].map((d) => new THREE.CatmullRomCurve3(KEY.map((q, n) => new THREE.Vector3(n, q[d], 0)))), at = (d, t) => cr[d].getPoint(t).y;
+  const row = (z, y, ph, w, h, v) => { for (let u = 0; u <= NU; u++) { const an = u / NU * Math.PI * 2, c = Math.cos(an), sn = Math.sin(an), X = Math.sign(c) * Math.pow(Math.abs(c), sq) * w, N = Math.sign(sn) * Math.pow(Math.abs(sn), sq) * h, q = dip && v > 0.35 && sn > 0 ? dip * sn * sn * Math.max(0, 1 - Math.abs(X) / 0.05) * (1 - v * 0.6) : 0; pos.push(X, y + (N - q) * Math.cos(ph), z + (N - q) * Math.sin(ph)); uv.push(u / NU, v); } };
+  for (let k = 0; k <= NV; k++) { const t = k / NV; row(at(0, t), at(1, t), at(2, t), at(3, t), at(4, t), t); }
+  const e = KEY[KEY.length - 1]; row(e[0], e[1] + 0.003, e[2], e[3] * 0.95, e[4] * 0.9, 0.98); row(e[0], e[1] + 0.03, e[2], e[3] * 0.92, e[4] * 0.82, 0.9); row(e[0], e[1] + 0.034, e[2], 0.001, 0.001, 0.9);   // すその折り返しと 内がわ
+  for (let k = 0; k < NV + 3; k++) for (let u = 0; u < NU; u++) { const a0 = k * (NU + 1) + u, c0 = a0 + NU + 1; idx.push(a0, a0 + 1, c0, a0 + 1, c0 + 1, c0); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const nn = g.attributes.normal, v = new THREE.Vector3(); for (let k = 0; k < NV + 4; k++) { const p0 = k * (NU + 1), p1 = p0 + NU; v.set(nn.getX(p0) + nn.getX(p1), nn.getY(p0) + nn.getY(p1), nn.getZ(p0) + nn.getZ(p1)).normalize(); nn.setXYZ(p0, v.x, v.y, v.z); nn.setXYZ(p1, v.x, v.y, v.z); }   // つなぎ目を なめらかに
+  return g;
+}
 /* 腕や足の形: [太さ, 高さ] を上から並べて 丸く つなぐ */
 function limbLine(m, th, yTop) {   // 上の丸み(体や上腕に うまる所)を のぞいて ふち線を付ける
   const o = outlineOf(m.geometry, th * 0.72, '#' + m.material.color.getHexString()), g = o.geometry, p = g.attributes.position, idx = g.index, k = []; for (let i = 0; i < idx.count; i += 3) if (Math.max(p.getY(idx.getX(i)), p.getY(idx.getX(i + 1)), p.getY(idx.getX(i + 2))) < yTop) k.push(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)); g.setIndex(k); m.add(o); return m;
@@ -1143,9 +1154,13 @@ function buildAvatar(raw, opt = {}) {
     const skc = a.aiCol2 && skirt ? a.aiCol2 : typeof def.skirtC === 'function' ? def.skirtC(a, cc) : def.skirtC || (a.top === 'office' ? '#2c2c36' : cc);   // スカートの色
     [-1, 1].forEach((s) => {
       const x = (f ? 0.062 : 0.072) * s;
-      if (!skirt) { const kr = def.wide ? 0.06 : (f ? 0.046 : 0.052), th = tm(limbGeo([[0, 0.14], [0.03, 0.135], [0.044, 0.09], [def.wide ? 0.066 : (f ? 0.06 : 0.065), 0.035], [kr + 0.006, -0.07], [kr, -0.125], [kr * 0.7, -0.125 - kr * 0.72], [0, -0.125 - kr]]), def.shorts ? pantsC : legC, x, 0.036, 0.145, LN); th.rotation.x = -Math.PI / 2; legs.add(th); }
+      if (!skirt && !def.shorts) {   // ズボン: ももから 足首まで 1本に つなぐ(前は ももと すねが 別の かたまりで、ひざと つけ根に 段が 見えた 2026-12-29)
+        const kr = def.wide ? 0.058 : (f ? 0.045 : 0.051), ar = def.wide ? 0.061 : (f ? 0.037 : 0.043), th = def.wide ? 0.061 : (f ? 0.058 : 0.064);
+        legs.add(tm(clothTube([[-0.045, 0.03, 0, th * 0.92, 0.048], [0.07, 0.034, 0, th, 0.054], [0.185, 0.036, 0.08, (th + kr) / 2 + 0.002, 0.05], [0.256, 0.018, 0.68, kr + 0.004, kr + 0.004], [0.283, -0.04, 1.42, kr + 0.001, kr + 0.001], [0.284, -0.14, 1.571, (kr * 2 + ar) / 3, (kr * 2 + ar) / 3], [0.286, -0.24, 1.571, (kr + ar * 2) / 3, (kr + ar * 2) / 3], [0.288, -0.322, 1.571, ar, ar]], 16, 16, 0.94, 0), legC, x, 0, 0, LN));
+      }
+      if (def.shorts) { const kr = def.wide ? 0.06 : (f ? 0.046 : 0.052), th = tm(limbGeo([[0, 0.14], [0.03, 0.135], [0.044, 0.09], [def.wide ? 0.066 : (f ? 0.06 : 0.065), 0.035], [kr + 0.006, -0.07], [kr, -0.125], [kr * 0.7, -0.125 - kr * 0.72], [0, -0.125 - kr]]), def.shorts ? pantsC : legC, x, 0.036, 0.145, LN); th.rotation.x = -Math.PI / 2; legs.add(th); }
       if (def.shorts) legs.add(tm(new THREE.SphereGeometry(f ? 0.044 : 0.05, 12, 10), legC, x, 0.03, 0.275, 0));   // ひざ(スカートのときは 布が おおうので 作らない。玉が 布から つき出ていた 11-22)
-      { const kr = def.wide ? 0.058 : (f ? 0.044 : 0.05), ar = def.wide ? 0.062 : skirt ? 0.03 : (f ? 0.036 : 0.042); legs.add(tm(limbGeo([[0, 0.17], [kr * 0.75, 0.155], [kr, 0.12], [kr * 0.96, 0.03], [(kr + ar) * 0.5, -0.07], [ar, -0.16], [ar * 0.9, -0.19], [0, -0.192]]), legC, x, -0.13, 0.283, LN)); }
+      if (skirt || def.shorts) { const kr = def.wide ? 0.058 : (f ? 0.044 : 0.05), ar = def.wide ? 0.062 : skirt ? 0.03 : (f ? 0.036 : 0.042); legs.add(tm(limbGeo([[0, 0.17], [kr * 0.75, 0.155], [kr, 0.12], [kr * 0.96, 0.03], [(kr + ar) * 0.5, -0.07], [ar, -0.16], [ar * 0.9, -0.19], [0, -0.192]]), legC, x, -0.13, 0.283, LN)); }
       const lr = def.wide ? 0.058 : 0.034;
       if (skirt && !def.tights) legs.add(tm(new THREE.CylinderGeometry(lr + 0.003, lr + 0.002, 0.08, 16), def.socks || (f ? '#f2ece4' : legC), x, -0.265, 0.285, LN));   // くつした(脚より 少し太く。前は 細くて 脚に うまり、足首が ぎざぎざに見えた 11-22)
       // くつ: 底 + つま先の丸い甲 + かかと(足首まで つながる)。前の「平たい玉 + 白い板」は 粗く見えた(11-22 ノブさん)
@@ -1162,14 +1177,7 @@ function buildAvatar(raw, opt = {}) {
       /* 11-22 作り直し(ノブさん「スカートのところに服が出てたり 透けてる」): 前は 腰の輪が 胴と同じ太さで 服が横から つき出ていた・ひざの上が 大きな玉で すき間から ももが見えた。
          いまは ① 腰の輪を 胴より太く(服が出ない)② もも2本ぶんの 布(つつ)を 腰から ひざまで つなげる ③ ひざの前に 短い すそ */
       /* 12-29 作り直し: 腰 → もも → ひざで 下へ曲がる 1本の布の つつ(前は 板を ふくらませた形で、すそが ぎざぎざに 見えた) */
-      { const KEY = [[-0.03, 0.028, 0, 0.118, 0.05], [0.06, 0.034, 0, 0.136, 0.057], [0.17, 0.034, 0.05, 0.136, 0.057], [0.243, 0.022, 0.5, 0.135, 0.058], [0.281, -0.02, 1.15, 0.137, 0.059], [0.291, -0.075, 1.5, 0.143, 0.063]], NU = 30, NV = 15, pos = [], uv = [], idx = [];
-        const cr = [0, 1, 2, 3, 4].map((d) => new THREE.CatmullRomCurve3(KEY.map((q, n) => new THREE.Vector3(n, q[d], 0)))), at = (d, t) => cr[d].getPoint(t).y;
-        const row = (z, y, ph, w, h, v) => { for (let u = 0; u <= NU; u++) { const an = u / NU * Math.PI * 2, c = Math.cos(an), sn = Math.sin(an), X = Math.sign(c) * Math.pow(Math.abs(c), 0.78) * w, N = Math.sign(sn) * Math.pow(Math.abs(sn), 0.78) * h, dip = v > 0.35 && sn > 0 ? 0.007 * Math.pow(sn, 2) * Math.max(0, 1 - Math.abs(X) / 0.05) * (1 - v * 0.6) : 0; pos.push(X, y + (N - dip) * Math.cos(ph), z + (N - dip) * Math.sin(ph)); uv.push(u / NU, v); } };   // ももの間は 少しへこむ
-        for (let k = 0; k <= NV; k++) { const t = k / NV; row(at(0, t), at(1, t), at(2, t), at(3, t), at(4, t), t); }
-        const e = KEY[KEY.length - 1]; row(e[0], e[1] + 0.003, e[2], e[3] - 0.007, e[4] - 0.007, 0.98); row(e[0], e[1] + 0.03, e[2], e[3] - 0.012, e[4] - 0.012, 0.9); row(e[0], e[1] + 0.034, e[2], 0.001, 0.001, 0.9);   // すその折り返しと 内がわ
-        for (let k = 0; k < NV + 3; k++) for (let u = 0; u < NU; u++) { const a0 = k * (NU + 1) + u, c0 = a0 + NU + 1; idx.push(a0, a0 + 1, c0, a0 + 1, c0 + 1, c0); }
-        const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); lg.setIndex(idx); lg.computeVertexNormals();
-        const nn = lg.attributes.normal; for (let k = 0; k < NV + 4; k++) { const p0 = k * (NU + 1), p1 = p0 + NU, v = new THREE.Vector3(nn.getX(p0) + nn.getX(p1), nn.getY(p0) + nn.getY(p1), nn.getZ(p0) + nn.getZ(p1)).normalize(); nn.setXYZ(p0, v.x, v.y, v.z); nn.setXYZ(p1, v.x, v.y, v.z); }   // つなぎ目を なめらかに
+      { const lg = clothTube([[-0.03, 0.028, 0, 0.118, 0.05], [0.06, 0.034, 0, 0.136, 0.057], [0.17, 0.034, 0.05, 0.136, 0.057], [0.243, 0.022, 0.5, 0.135, 0.058], [0.281, -0.02, 1.15, 0.137, 0.059], [0.291, -0.075, 1.5, 0.143, 0.063]], 30, 15, 0.78, 0.007);
         const lap = new THREE.Mesh(lg, mat()); lap.add(outlineOf(lg, LN)); body.add(lap); }
       const hip = tm(new THREE.LatheGeometry([[0, -0.03], [0.12, -0.028], [0.142, -0.012], [0.149, 0.012], [0.1475, 0.04], [0.139, 0.075], [0.13, 0.082]].map((q) => new THREE.Vector2(q[0], q[1])), 32), skc, 0, 0, 0, LN); hip.scale.z = 0.74; body.add(hip);   // 腰(胴の いちばん太い所 0.14 より 太く)
     }
