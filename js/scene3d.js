@@ -225,7 +225,7 @@ function toonFX(m, kind) {
       .replace('#include <opaque_fragment>', `
         vec3 q = ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse ) / max( diffuseColor.rgb, vec3( 0.004 ) );
         float ql = dot( q, vec3( 0.3, 0.5, 0.2 ) ); q = mix( vec3( ql ), q, 0.45 );
-        q = 1.16 * q / ( q + vec3( 0.3 ) );
+        q = 1.1 * q / ( q + vec3( 0.3 ) );
         vec3 nn = normalize( normal ), vv = normalize( vViewPosition );
         float kd = dot( nn, normalize( vec3( -0.42, 0.62, 0.66 ) ) );
         vec3 sd = mix( vec3( ${sh} ), vec3( 1.0 ), smoothstep( ${kind === 'skin' ? '-0.55, 0.45' : '-0.35, 0.4'}, kd ) );
@@ -240,9 +240,9 @@ function toonFX(m, kind) {
 function toon(color, o) {
   const kind = o && o.vertexColors ? 'hair' : typeof color === 'string' && SKIN_SET.has(color.toLowerCase()) ? 'skin' : 'cloth';
   const k = kind + color + JSON.stringify(o ? Object.assign({}, o, o.map ? { map: o.map.uuid } : {}) : {});
-  return TOONS[k] || (TOONS[k] = toonFX(new THREE.MeshToonMaterial(Object.assign({ color }, o)), kind));
+  return TOONS[k] || (TOONS[k] = toonFX(new THREE.MeshToonMaterial(Object.assign({ color, toneMapped: false }, o)), kind));
 }
-const LINE_M = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+const LINE_M = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, toneMapped: false });
 /* ふち線: 形を 面の向きに少し ふくらませた殻(内がわだけ描く)。線の色は 真っ黒ではなく、その部品の色を こくした色(やわらかく見える) */
 function lineColor(hex) { const c = new THREE.Color(hex), h = {}; c.getHSL(h); c.setHSL(h.h, Math.min(0.6, h.s * 0.9 + 0.08), h.l * 0.34); return c; }
 function outlineOf(geo, th, col) {
@@ -2196,14 +2196,14 @@ function createShop(canvas, opts) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#140c08');
-  const FOG0 = [7 + Math.max(0, N - 9) * 1.2, 14 + Math.max(0, N - 9) * 2];   // 席が多いときは 霧を遠く(はしの席が 暗くならないように)
-  scene.fog = new THREE.Fog('#140c08', FOG0[0], FOG0[1]);
+  scene.background = new THREE.Color('#1c1009');
+  const FOG0 = [9 + Math.max(0, N - 9) * 1.2, 19 + Math.max(0, N - 9) * 2];   // 席が多いときは 霧を遠く(はしの席が 暗くならないように)
+  scene.fog = new THREE.Fog('#1c1009', FOG0[0], FOG0[1]);
   const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 40);
 
   // 明かり
-  const hemi = new THREE.HemisphereLight('#ffd9a8', '#3a2010', 0.9); scene.add(hemi);
-  const L = N * SEAT_GAP + 1.8;
+  const hemi = new THREE.HemisphereLight('#ffe2b8', '#6a4022', 1.5); scene.add(hemi);
+  const L = N * SEAT_GAP + 2.4;   // はしの席の外にも カウンターが続く(はしでも 窮屈に見えない)
   /* ゆるい弓形のカウンター(ノブさん 11-23「ゆるい弓の形で」)。両はしの席が 大将の側へ ARC_D だけ回りこみ、少し内向きになる。
      はしの席から 遠くの人の顔が ななめに見える。まっすぐのときの (x, z) を arcP で 弓の上へ移す(x は 弓にそった長さ) */
   const ARC_D = window.__izFlat ? 0 : 0.62, ARC_HALF = Math.max(SEAT_GAP, (N - 1) / 2 * SEAT_GAP);
@@ -2220,37 +2220,80 @@ function createShop(canvas, opts) {
   const pts = [-L / 4, L / 4].map((x) => { const p = new THREE.PointLight('#ffb766', 6, 7, 1.6); p.position.set(x, 2.2, 0.1); scene.add(p); return p; });
   const back = new THREE.PointLight('#ffcf8a', 3, 5, 1.8); back.position.set(0, 2.0, -1.6); scene.add(back);
   /* お店の雰囲気(大将が選ぶ 11-23): 明るさ・ちょうちんの色・のれんの色。明かりは数を増やさず 強さと色だけ変える(重くしない) */
-  const MOOD_LIGHT = { bright: [1.25, 8, 4, '#ffc27a'], normal: [0.9, 6, 3, '#ffb766'], dim: [0.55, 4.2, 2.2, '#ff9a50'] };
+  const MOOD_LIGHT = { bright: [2.0, 8, 5, '#ffcf94', 0.62], normal: [1.5, 6.5, 4, '#ffc07a', 0.42], dim: [0.85, 5, 3, '#ff9f58', 0.2] };
   const MOOD_LAN = { red: ['#c8261c', '#ff5a2a', '#1a0a06'], white: ['#f1e9da', '#ffe2a8', '#2a1a10'], yellow: ['#e5a91e', '#ffc040', '#2a1406'], pink: ['#ef7f9f', '#ff9ab8', '#3a0a16'] };
   const MOOD_NOREN = { navy: ['#1f2a4a', '#f3efe6'], red: ['#9e1f18', '#f3efe6'], white: ['#ece5d6', '#2a1a10'], brown: ['#5a3a1e', '#f3efe6'], green: ['#2d5238', '#f3efe6'] };
   let moodLan = MOOD_LAN.red, moodNoren = MOOD_NOREN.navy, moodKey = '';
 
-  // 床・かべ・天井
-  const floorT = canvasTex(256, 256, (g) => {
-    g.fillStyle = '#3b2a1e'; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#24170f'; g.lineWidth = 3;
-    for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(0, i * 64); g.lineTo(256, i * 64); g.stroke(); g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, 256); g.stroke(); }
+  /* 床・かべ・天井(2026-12-29 作り直し)。光の たまり・棚の明かり・影は 絵の中に描いておく(明かりを増やすと スマホが重くなるため) */
+  const roomMats = [];
+  const roomMat = (map, o) => { const m = new THREE.MeshLambertMaterial(Object.assign({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.42 }, o)); roomMats.push(m); return m; };
+  const W = L + 3.2, WH = 3.1, ZA = -2.1, ZB0 = 3.7;
+  const glow = (g, x, y, rx, ry, col, a) => { g.save(); g.translate(x, y); g.scale(rx, ry); const r = g.createRadialGradient(0, 0, 0, 0, 0, 1); r.addColorStop(0, col + a + ')'); r.addColorStop(0.45, col + a * 0.42 + ')'); r.addColorStop(1, col + '0)'); g.fillStyle = r; g.fillRect(-1, -1, 2, 2); g.restore(); };
+  const WARM = 'rgba(255,196,110,';
+  const rs = (k) => { const v = Math.sin(k * 91.7) * 4375.85; return v - Math.floor(v); };
+  /* 和の壁: 上は 土かべ(聚楽)、下は 腰板、柱と なげし。w = 横の長さ(メートル) */
+  const wallArt = (w, extra) => canvasTex(1024, 512, (g) => {
+    const px = 1024 / w, py = 512 / WH, Y = (y) => 512 - y * py;
+    const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#6d4a2a'); gr.addColorStop(0.35, '#96693b'); gr.addColorStop(1, '#8a5e34'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+    for (let k = 0; k < 900; k++) { g.fillStyle = k % 2 ? 'rgba(255,220,160,0.10)' : 'rgba(50,25,10,0.12)'; g.fillRect(rs(k) * 1024, rs(k + 7) * 512, 3 + rs(k + 3) * 5, 1.4); }   // わら すさ
+    const y0 = Y(1.06); g.fillStyle = '#4a2b17'; g.fillRect(0, y0, 1024, 512 - y0);   // 腰板
+    for (let x = 0, k = 0; x < 1024; x += px * 0.16, k++) { g.fillStyle = 'rgba(' + (rs(k) > 0.5 ? '255,190,120,' : '20,8,2,') + (0.03 + rs(k + 2) * 0.08) + ')'; g.fillRect(x, y0, px * 0.16, 512 - y0); g.fillStyle = 'rgba(20,8,3,0.6)'; g.fillRect(x, y0, 2, 512 - y0); }
+    g.fillStyle = '#5e3a20'; g.fillRect(0, y0 - 7, 1024, 10); g.fillStyle = 'rgba(255,205,140,0.35)'; g.fillRect(0, y0 - 7, 1024, 2);
+    if (extra) extra(g, px, py, Y);
+    const n = Math.max(2, Math.round(w / 1.9)); for (let k = 0; k <= n; k++) { const x = k / n * 1024, hw = px * 0.055; g.fillStyle = '#3b2212'; g.fillRect(x - hw, 0, hw * 2, 512); g.fillStyle = 'rgba(255,200,130,0.18)'; g.fillRect(x - hw, 0, 2, 512); }   // 柱
+    g.fillStyle = '#3b2212'; g.fillRect(0, 0, 1024, py * 0.12);
+    const sh = g.createLinearGradient(0, 512 - py * 0.5, 0, 512); sh.addColorStop(0, 'rgba(10,4,0,0)'); sh.addColorStop(1, 'rgba(10,4,0,0.55)'); g.fillStyle = sh; g.fillRect(0, 512 - py * 0.5, 1024, py * 0.5);
   });
-  floorT.wrapS = floorT.wrapT = THREE.RepeatWrapping; floorT.repeat.set(L, 4);
-  const W = L + 2.4;
-  const floor = mesh(new THREE.PlaneGeometry(W, 7), new THREE.MeshLambertMaterial({ map: floorT }), 0, 0, 0.6); floor.rotation.x = -Math.PI / 2; scene.add(floor);
-  const wallT = woodTex('#5a3a22', '#2a180c', 512, 256, 3);
-  const wallM = new THREE.MeshLambertMaterial({ map: wallT });
-  const backWall = mesh(new THREE.PlaneGeometry(W, 3.2), wallM, 0, 1.6, -2.1); scene.add(backWall);
-  [-1, 1].forEach((s) => { const w = mesh(new THREE.PlaneGeometry(7, 3.2), wallM, (W / 2) * s, 1.6, 0.6); w.rotation.y = -Math.PI / 2 * s; scene.add(w); });
-  const frontWall = mesh(new THREE.PlaneGeometry(W, 3.2), mat('#2b1b10'), 0, 1.6, 3.6); frontWall.rotation.y = Math.PI; scene.add(frontWall);
-  const ceil = mesh(new THREE.PlaneGeometry(W, 7), mat('#1e130c'), 0, 3.0, 0.6); ceil.rotation.x = Math.PI / 2; scene.add(ceil);
-  for (let k = -3; k <= 3; k++) { const beam = mesh(new THREE.BoxGeometry(W, 0.12, 0.14), mat('#2a1a10'), 0, 2.92, k * 0.9 + 0.6); scene.add(beam); }
+  const floorT = canvasTex(512, 512, (g) => {   // 石の床(大きめの 四角い石。1枚ずつ 少し色ちがい)
+    g.fillStyle = '#3d2c22'; g.fillRect(0, 0, 512, 512);
+    for (let r = 0; r < 4; r++) for (let c = -1; c < 4; c++) { const x = c * 128 + (r % 2) * 64, y = r * 128, v = rs(r * 7 + ((c + 4) % 4)); g.fillStyle = 'rgb(' + (82 + v * 26 | 0) + ',' + (62 + v * 20 | 0) + ',' + (48 + v * 15 | 0) + ')'; g.fillRect(x + 3, y + 3, 122, 122); g.fillStyle = 'rgba(255,215,160,0.09)'; g.fillRect(x + 3, y + 3, 122, 3); }
+    for (let k = 0; k < 1100; k++) { g.fillStyle = k % 2 ? 'rgba(255,225,180,0.05)' : 'rgba(15,6,0,0.08)'; g.fillRect(rs(k) * 512, rs(k + 11) * 512, 3, 3); }
+  });
+  const FLOOR_D = 13; floorT.wrapS = floorT.wrapT = THREE.RepeatWrapping; floorT.repeat.set(W / 1.9, FLOOR_D / 1.9);
+  const floor = mesh(new THREE.PlaneGeometry(W + 8, FLOOR_D), roomMat(floorT), 0, 0, ZB0 - FLOOR_D / 2); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const TV_GAP = 0.72, shelfLen = L / 2 - 0.2 - TV_GAP;   // 真ん中はモニターの場所(棚も木札も置かない)
+  const backWall = mesh(new THREE.PlaneGeometry(W, WH), roomMat(wallArt(W, (g, px, py, Y) => {
+    const X = (x) => (x + W / 2) * px;
+    glow(g, X(0), Y(2.1), px * 1.5, py * 1.0, WARM, 0.55);   // モニターの後ろ
+    [-1, 1].forEach((sd) => { const xm = X(sd * (TV_GAP + shelfLen / 2)), w2 = shelfLen / 2 * px * 1.25; [1.86, 1.44].forEach((y) => { const gg = g.createLinearGradient(0, Y(y), 0, Y(y - 0.42)); gg.addColorStop(0, 'rgba(255,206,120,0.85)'); gg.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gg; g.fillRect(xm - shelfLen / 2 * px, Y(y), shelfLen * px, 0.42 * py); }); glow(g, xm, Y(2.45), w2, py * 0.55, WARM, 0.5); });   // 棚の下の 間接照明
+  })), 0, WH / 2, ZA); scene.add(backWall);
+  { const st = wallArt(7, (g, px, py, Y) => { glow(g, 512, Y(2.0), px * 1.7, py * 1.1, WARM, 0.45); });
+    [-1, 1].forEach((sd) => { const w = mesh(new THREE.PlaneGeometry(5.8, WH), roomMat(st), (W / 2) * sd, WH / 2, 0.8); w.rotation.y = -Math.PI / 2 * sd; scene.add(w); }); }
+  const DOOR_W = 1.7;
+  const frontWall = mesh(new THREE.PlaneGeometry(W, WH), roomMat(wallArt(W, (g, px, py, Y) => {   // 入口の壁: 明かりのともる 障子窓と 格子戸(大将から見える)
+    const shoji = (cx, w, y1, y2, nx, ny, door) => { const x0 = (cx - w / 2 + W / 2) * px, ww = w * px, yy = Y(y2), hh = (y2 - y1) * py; glow(g, x0 + ww / 2, yy + hh / 2, ww * 0.95, hh * 0.95, WARM, 0.55);
+      g.fillStyle = '#3a2010'; g.fillRect(x0 - 7, yy - 7, ww + 14, hh + 14); const p = g.createLinearGradient(0, yy, 0, yy + hh); p.addColorStop(0, '#ffe3a6'); p.addColorStop(0.6, '#f6c878'); p.addColorStop(1, '#d99a4e'); g.fillStyle = p; g.fillRect(x0, yy, ww, hh);
+      g.fillStyle = '#4a2a15'; for (let k = 1; k < nx; k++) g.fillRect(x0 + ww * k / nx - 1.5, yy, 3, hh); for (let k = 1; k < ny; k++) g.fillRect(x0, yy + hh * k / ny - 1.5, ww, 3); if (door) { g.fillRect(x0 + ww / 2 - 5, yy, 10, hh); g.fillRect(x0, yy + hh * 0.74, ww, hh * 0.26); } };
+    shoji(0, DOOR_W, 0.02, 2.05, 14, 5, true); const nw = Math.max(1, Math.floor((W / 2 - DOOR_W / 2 - 0.5) / 1.9)); for (let k = 0; k < nw; k++) [-1, 1].forEach((sd) => shoji(sd * (DOOR_W / 2 + 0.55 + (k + 0.5) * ((W / 2 - DOOR_W / 2 - 0.8) / nw)), 1.15, 1.25, 2.2, 5, 3));
+  })), 0, WH / 2, ZB0); frontWall.rotation.y = Math.PI; scene.add(frontWall);
+  const ceilT = canvasTex(1024, 512, (g) => {   // 天井: 板と 提灯の光の たまり
+    g.fillStyle = '#4c3019'; g.fillRect(0, 0, 1024, 512); for (let k = 0; k < 16; k++) { g.fillStyle = 'rgba(' + (rs(k) > 0.5 ? '255,190,120,' : '20,8,0,') + 0.08 + ')'; g.fillRect(0, k * 32, 1024, 32); g.fillStyle = 'rgba(15,6,0,0.55)'; g.fillRect(0, k * 32, 1024, 2); }
+    for (let k = 0; k < 6; k++) glow(g, (k + 0.5) / 6 * 1024, 300, 150, 150, WARM, 0.5);
+  });
+  const ceil = mesh(new THREE.PlaneGeometry(W + 8, 9), roomMat(ceilT), 0, 3.05, -0.8); ceil.rotation.x = Math.PI / 2; scene.add(ceil);
+  { const gs = []; for (let k = -4; k <= 3; k++) { const b = new THREE.BoxGeometry(W + 8, 0.15, 0.15); b.translate(0, 2.98, k * 0.95 + 0.6); gs.push(b); } scene.add(mesh(mergeGeos(gs, ['position', 'normal']), mat('#4a2c17'), 0, 0, 0)); }
 
   // カウンター
-  const topT = woodTex('#b98a55', '#6b4422', 1024, 128, 2);
+  const topT = woodTex('#c08f58', '#7a4e28', 1024, 128, 2);
   topT.wrapS = topT.wrapT = THREE.RepeatWrapping; topT.repeat.set(1 / L, 1 / 0.72);   // 弓の板は メートルで UV が付くので、まっすぐのときと同じ木目の大きさに
   const counterTop = mesh(arcSlab(0.36, -0.36, 0.07), new THREE.MeshLambertMaterial({ map: topT }), 0, COUNTER_Y, 0);
   scene.add(counterTop);
-  { const r = ARC_R - (GUEST_Z - 0.3), h = COUNTER_Y - 0.07, ft = woodTex('#4a2e1a', '#22140a', 512, 128, 2);
-    const front = mesh(new THREE.CylinderGeometry(r, r, h, 48, 1, true, -ARC_TH * 0.995, ARC_TH * 1.99), new THREE.MeshLambertMaterial({ map: ft, side: THREE.DoubleSide }), 0, h / 2, ARC_CZ); scene.add(front); }   // 前の板(お客さんの足もと)
+  { const r = ARC_R - (GUEST_Z - 0.3), h = COUNTER_Y - 0.07, ft = canvasTex(1024, 256, (g) => {   // 足もと: たて板と、天板の下の 間接照明
+      g.fillStyle = '#54331c'; g.fillRect(0, 0, 1024, 256); for (let k = 0; k < 64; k++) { g.fillStyle = 'rgba(' + (k % 3 ? '20,8,0,' : '255,190,120,') + (0.05 + rs(k) * 0.1) + ')'; g.fillRect(k * 16, 0, 16, 256); g.fillStyle = 'rgba(15,6,0,0.6)'; g.fillRect(k * 16, 0, 2, 256); }
+      const gg = g.createLinearGradient(0, 0, 0, 190); gg.addColorStop(0, 'rgba(255,200,115,0.85)'); gg.addColorStop(0.3, 'rgba(255,170,85,0.35)'); gg.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = gg; g.fillRect(0, 0, 1024, 190); g.fillStyle = '#2a170b'; g.fillRect(0, 232, 1024, 24); });
+    const front = mesh(new THREE.CylinderGeometry(r, r, h, 48, 1, true, -ARC_TH * 0.995, ARC_TH * 1.99), roomMat(ft, { side: THREE.DoubleSide }), 0, h / 2, ARC_CZ); scene.add(front); }   // 前の板(お客さんの足もと)
   scene.add(mesh(arcSlab(-0.35, -0.85, 0.86), mat('#3a2616'), 0, 0.86, 0));       // 中の調理台
   scene.add(mesh(arcSlab(-0.35, -0.85, 0.04), mat('#9a9a96'), 0, 0.90, 0));        // ステンレス
+  { const r = ARC_R - (GUEST_Z + 0.855), kt = canvasTex(1024, 256, (g) => {   // 調理場の側の面(大将から見える): ステンレスの引き出しと 冷蔵庫
+      g.fillStyle = '#8f8b84'; g.fillRect(0, 0, 1024, 256); for (let k = 0; k < 10; k++) { const x = k * 102.4; g.fillStyle = k % 3 === 1 ? '#6e5236' : '#a9a59d'; g.fillRect(x + 4, 22, 94, 200); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 4, 22, 94, 3); g.fillStyle = 'rgba(40,30,20,0.4)'; g.fillRect(x + 4, k % 3 ? 88 : 219, 94, 3); g.fillStyle = '#5a554e'; g.fillRect(x + 34, 44, 34, 6); if (k % 3) g.fillRect(x + 34, 108, 34, 6); }
+      const gg = g.createLinearGradient(0, 90, 0, 256); gg.addColorStop(0, 'rgba(30,14,4,0)'); gg.addColorStop(1, 'rgba(30,14,4,0.75)'); g.fillStyle = gg; g.fillRect(0, 90, 1024, 166); });
+    scene.add(mesh(new THREE.CylinderGeometry(r, r, 0.86, 48, 1, true, -ARC_TH * 0.995, ARC_TH * 1.99), roomMat(kt, { side: THREE.BackSide }), 0, 0.43, ARC_CZ)); }
+  /* 床の影: いすの下・カウンターの下を ふんわり暗く(物が 床に ちゃんと立って見える) */
+  const shadowT = canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, 'rgba(10,4,0,0.75)'); r.addColorStop(0.55, 'rgba(10,4,0,0.35)'); r.addColorStop(1, 'rgba(10,4,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+  const shadowM = new THREE.MeshBasicMaterial({ map: shadowT, transparent: true, depthWrite: false });
+  const softShadow = (list, y) => { const gs = list.map(([x, z, w, d, ry]) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.rotateY(ry || 0); g.translate(x, y, z); return g; }); const m = new THREE.Mesh(mergeGeos(gs, ['position', 'normal', 'uv']), shadowM); m.renderOrder = 1; scene.add(m); return m; };
+  softShadow(Array.from({ length: N }, (_, i) => { const p = seatP(i); return [p[0], p[1], 0.85, 0.85, 0]; }).concat(Array.from({ length: N + 2 }, (_, i) => { const p = arcP((i - (N + 1) / 2) * SEAT_GAP, 0.25); return [p[0], p[1], 1.5, 1.1, p[2]]; })), 0.006);
   // おでん鍋
   const nabe = new THREE.Group();
   nabe.add(mesh(new THREE.BoxGeometry(0.5, 0.12, 0.3), mat('#a9a9a4'), 0, 0.06, 0));
@@ -2259,8 +2302,6 @@ function createShop(canvas, opts) {
   { const p = arcP(-L / 2 + 0.6, -0.62); nabe.position.set(p[0], 0.9, p[1]); nabe.rotation.y = p[2]; } scene.add(nabe);
 
   // 奥の棚とお酒
-  const TV_GAP = 0.72;   // 真ん中はモニターの場所(棚も木札も置かない)
-  const shelfLen = L / 2 - 0.2 - TV_GAP;
   for (let r = 0; r < 2; r++) {
     [-1, 1].forEach((sd) => scene.add(mesh(new THREE.BoxGeometry(shelfLen, 0.04, 0.3), mat('#6b4728'), sd * (TV_GAP + shelfLen / 2), 1.45 + r * 0.45, -1.95)));
   }
@@ -2395,6 +2436,7 @@ function createShop(canvas, opts) {
     g.setTransform(1, 0, 0, 1, 0, 0);
   };
   const lanternTex = canvasTex(512, 512, drawLantern);   // 字が細かくなっても読めるように 細かい絵に
+  const haloM = new THREE.SpriteMaterial({ map: canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 4, 32, 32, 32); r.addColorStop(0, 'rgba(255,170,90,0.55)'); r.addColorStop(0.4, 'rgba(255,140,60,0.2)'); r.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
   const lanterns = [];
   // 真ん中(モニターと お祝いの垂れ幕)の前には 提灯を下げない。左右に同じ数ずつ、等しい間で(ノブさん 2026-11-21「真ん中の提灯が じゃまで 映像が見づらい」)
   const LGAP = 1.0, nside = Math.max(1, Math.round((L / 2 - LGAP) / 1.5)), nl = nside * 2;
@@ -2402,11 +2444,12 @@ function createShop(canvas, opts) {
     const kk = k < nside ? k : k - nside, sgn = k < nside ? -1 : 1;
     const x = sgn * (LGAP + (kk + 0.5) * ((L / 2 - LGAP) / nside));
     const lg = new THREE.Group(); lg.position.set(x, 2.58, -0.05);
-    const body = mesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshLambertMaterial({ map: lanternTex, emissive: '#ff5a2a', emissiveIntensity: 0.55, emissiveMap: lanternTex }));
+    const body = mesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshLambertMaterial({ map: lanternTex, emissive: '#ff5a2a', emissiveIntensity: 0.9, emissiveMap: lanternTex }));
     body.scale.y = 1.35; lg.add(body);
     lg.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 14), mat('#1a1a1a'), 0, 0.23, 0));
     lg.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 14), mat('#1a1a1a'), 0, -0.23, 0));
     lg.add(mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.5, 4), mat('#111'), 0, 0.5, 0));
+    { const gl = new THREE.Sprite(haloM); gl.scale.setScalar(1.0); lg.add(gl); }
     scene.add(lg); lanterns.push(lg);
   }
   // 入口ののれん(お客さんの後ろ)
@@ -2421,21 +2464,26 @@ function createShop(canvas, opts) {
   };
   const norenT = canvasTex(512, 256, drawNoren), norenTexs = [norenT];
   for (let k = 0; k < 3; k++) {
-    const piece = mesh(new THREE.PlaneGeometry(0.42, 0.75), new THREE.MeshLambertMaterial({ map: norenT, side: THREE.DoubleSide }), -0.44 + k * 0.44, 2.15, 3.55);
+    const piece = mesh(new THREE.PlaneGeometry(0.58, 0.72), new THREE.MeshLambertMaterial({ map: norenT, side: THREE.DoubleSide }), -0.6 + k * 0.6, 1.92, ZB0 - 0.06);
     piece.material = piece.material.clone(); piece.material.map = norenT.clone(); piece.material.map.needsUpdate = true;
     norenTexs.push(piece.material.map); piece.material.map.repeat.set(1 / 3, 1); piece.material.map.offset.set((2 - k) / 3, 0);   // 大将から見て 左から読めるように(右から3枚目が 文字の頭)
     piece.rotation.y = Math.PI; scene.add(piece);
   }
-  { const door = mesh(new THREE.PlaneGeometry(1.4, 2.4), mat('#a88a5a'), 0, 1.2, 3.58); door.rotation.y = Math.PI; scene.add(door); }
+
 
   // いす
   const stools = [];
-  const stoolTop = mat('#7a2a1e'), stoolLeg = mat('#2a2a2a');
+  const stoolTop = mat('#a83a28'), stoolLeg = mat('#8a6a42'), stoolGeo = {};
   for (let i = 0; i < N; i++) {
     const g = new THREE.Group(), sp = seatP(i); g.position.set(sp[0], 0, sp[1]); g.rotation.y = sp[2];
-    const top = mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.07, 22), stoolTop, 0, STOOL_Y - 0.035, 0); g.add(top);
-    g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, STOOL_Y - 0.07, 8), stoolLeg, 0, (STOOL_Y - 0.07) / 2, 0));
-    g.add(mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.03, 16), stoolLeg, 0, 0.015, 0));
+    if (!stoolGeo.top) {
+      stoolGeo.top = new THREE.LatheGeometry([[0, 0], [0.11, 0.0], [0.17, -0.006], [0.192, -0.022], [0.196, -0.04], [0.188, -0.058], [0.17, -0.066], [0, -0.066]].map((q) => new THREE.Vector2(q[0], q[1])).reverse(), 26);
+      const ring = new THREE.TorusGeometry(0.145, 0.011, 6, 22); ring.rotateX(Math.PI / 2); ring.translate(0, 0.27, 0); const bar = new THREE.CylinderGeometry(0.008, 0.008, 0.29, 5); bar.rotateZ(Math.PI / 2); bar.translate(0, 0.27, 0);
+      const pole = new THREE.CylinderGeometry(0.026, 0.03, STOOL_Y - 0.06, 10); pole.translate(0, (STOOL_Y - 0.06) / 2, 0); const base = new THREE.LatheGeometry([[0.2, 0], [0.198, 0.012], [0.12, 0.028], [0.03, 0.05]].map((q) => new THREE.Vector2(q[0], q[1])), 22);
+      const rim = new THREE.CylinderGeometry(0.19, 0.19, 0.014, 24, 1, true); rim.translate(0, STOOL_Y - 0.062, 0);
+      stoolGeo.leg = mergeGeos([ring, bar, pole, base, rim], ['position', 'normal']);
+    }
+    g.add(mesh(stoolGeo.top, stoolTop, 0, STOOL_Y, 0)); g.add(mesh(stoolGeo.leg, stoolLeg, 0, 0, 0));
     const hit = mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.6, 8), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.8, 0);
     hit.userData.seat = i; g.add(hit);
     scene.add(g); stools.push({ g, hit });
@@ -2569,7 +2617,7 @@ function createShop(canvas, opts) {
     const portrait = baseAspect < 1;
     wantFov = portrait ? 70 : 55;
     switch (view.mode) {
-      case 'first': { const a = arcP(x, GUEST_Z + 0.22), b = arcP(x, -0.95); wantPos.set(a[0], 1.5, a[1]); wantLook.set(b[0], portrait ? 1.08 : 1.24, b[1]); break; }   // 勝手に動かさない(大将がほかの席へ行っても まっすぐ前のまま)   // 横向きは少し上を見る(モニターが入るように)   // 向きすぎると となりの頭でふさがる
+      case 'first': { const a = arcP(x, GUEST_Z + 0.26), b = arcP(x - Math.sign(x) * Math.min(0.62, Math.abs(x) * 0.42), -0.95); wantPos.set(a[0], 1.5, a[1]); wantLook.set(b[0], portrait ? 1.08 : 1.24, b[1]); break; }   // 勝手に動かさない(大将がほかの席へ行っても まっすぐ前のまま)   // 横向きは少し上を見る(モニターが入るように)   // 向きすぎると となりの頭でふさがる
       case 'back': { const sd = x > 0.05 ? -1 : 1;   // 肩ごし(お店の真ん中の側)に少しずらす。真後ろだと 自分の頭で料理がかくれていた(ノブさん 11-23)
         const a = arcP(x + sd * (portrait ? 0.42 : 0.5), GUEST_Z + (portrait ? 1.2 : 1.3)), b = arcP(x - sd * 0.08, -0.5); wantPos.set(a[0], portrait ? 2.45 : 2.3, a[1]); wantLook.set(b[0], 0.98, b[1]); break; }
       case 'owner': ownerFrame(portrait); break;
@@ -2917,9 +2965,9 @@ function createShop(canvas, opts) {
     },
     setMood(m) {
       m = m || {}; const key = [m.light, m.lan, m.noren].join('|'); if (key === moodKey) return; moodKey = key;
-      const li = MOOD_LIGHT[m.light] || MOOD_LIGHT.normal; hemi.intensity = li[0]; pts.forEach((p) => { p.intensity = li[1]; p.color.set(li[3]); }); back.intensity = li[2];
+      const li = MOOD_LIGHT[m.light] || MOOD_LIGHT.normal; hemi.intensity = li[0]; pts.forEach((p) => { p.intensity = li[1]; p.color.set(li[3]); }); back.intensity = li[2]; roomMats.forEach((r) => { r.emissiveIntensity = li[4]; });
       moodLan = MOOD_LAN[m.lan] || MOOD_LAN.red; moodNoren = MOOD_NOREN[m.noren] || MOOD_NOREN.navy;
-      lanterns.forEach((lg) => { const b = lg.children[0]; if (b && b.material && b.material.emissive) b.material.emissive.set(moodLan[1]); });
+      lanterns.forEach((lg) => { const b = lg.children[0]; if (b && b.material && b.material.emissive) b.material.emissive.set(moodLan[1]); }); haloM.color.set(moodLan[1]).lerp(new THREE.Color('#ffffff'), 0.5);
       const lc = lanternTex.image, lgc = lc.getContext('2d'); lgc.clearRect(0, 0, lc.width, lc.height); drawLantern(lgc); lanternTex.needsUpdate = true;
       const nc = norenT.image, ngc = nc.getContext('2d'); ngc.clearRect(0, 0, nc.width, nc.height); drawNoren(ngc); norenTexs.forEach((t) => { t.needsUpdate = true; });
     },
