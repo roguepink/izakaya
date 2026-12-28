@@ -1,3 +1,14 @@
 _check/
 .DS_Store
 .claude/worktrees/
+# 公開しないもの(非公開の置き場 izakaya-naibu へ。2026-12-29)
+JOTAI.md
+docs/
+kg/
+shots/aichan-panel/
+music/theme/
+tools/import-nobu.py
+tools/make-nobu*.py
+tools/make-voices.py
+*.env
+api_key*
