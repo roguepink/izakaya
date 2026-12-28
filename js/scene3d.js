@@ -40,6 +40,12 @@ function vcolor(geo, hex, o = {}) {   // 頂点に色をぬる。gloss: 左前�
   g.setAttribute('color', new THREE.BufferAttribute(arr, 3)); g.deleteAttribute('uv'); return g;
 }
 function lathe(pts, seg = 10, phi = 0) { const P = [new THREE.Vector2(0, pts[0][1])].concat(pts.map(([r, y]) => new THREE.Vector2(r, y)), [new THREE.Vector2(0, pts[pts.length - 1][1])]); return new THREE.LatheGeometry(P, seg, phi); }
+function paintGeo(geo, color, x = 0, y = 0, z = 0, o) {   // 色つきの部品(あとで 1つにまとめて 1回で描く)
+  const g = geo.index ? geo.toNonIndexed() : geo.clone(); if (o) { if (o.s) g.scale(...o.s); if (o.rx) g.rotateX(o.rx); if (o.rz) g.rotateZ(o.rz); if (o.ry) g.rotateY(o.ry); } g.translate(x, y, z);
+  const c = new THREE.Color(color), n = g.attributes.position.count, C = new Float32Array(n * 3); for (let i = 0; i < n; i++) { C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(C, 3)); return g;
+}
+const PAINT_M = new THREE.MeshLambertMaterial({ vertexColors: true });
+const painted = (list) => new THREE.Mesh(mergeGeos(list, ['position', 'normal', 'color']), PAINT_M);
 function mergeGeos(list, keys) {   // 同じ種類の属性をもつ形を1つに
   const out = new THREE.BufferGeometry();
   keys.forEach((k) => {
@@ -2272,7 +2278,7 @@ function createShop(canvas, opts) {
     for (let k = 0; k < 6; k++) glow(g, (k + 0.5) / 6 * 1024, 300, 150, 150, WARM, 0.5);
   });
   const ceil = mesh(new THREE.PlaneGeometry(W + 8, 9), roomMat(ceilT), 0, 3.05, -0.8); ceil.rotation.x = Math.PI / 2; scene.add(ceil);
-  { const gs = []; for (let k = -4; k <= 3; k++) { const b = new THREE.BoxGeometry(W + 8, 0.15, 0.15); b.translate(0, 2.98, k * 0.95 + 0.6); gs.push(b); } scene.add(mesh(mergeGeos(gs, ['position', 'normal']), mat('#4a2c17'), 0, 0, 0)); }
+  { const gs = []; for (let k = -4; k <= 3; k++) { const b = new THREE.BoxGeometry(W + 8, 0.15, 0.15); b.translate(0, 2.98, k * 0.95 + 0.6); gs.push(b); } scene.add(mesh(mergeGeos(gs.map((q) => q.toNonIndexed()), ['position', 'normal']), mat('#4a2c17'), 0, 0, 0)); }
 
   // カウンター
   const topT = woodTex('#c08f58', '#7a4e28', 1024, 128, 2);
@@ -2283,7 +2289,7 @@ function createShop(canvas, opts) {
       g.fillStyle = '#54331c'; g.fillRect(0, 0, 1024, 256); for (let k = 0; k < 64; k++) { g.fillStyle = 'rgba(' + (k % 3 ? '20,8,0,' : '255,190,120,') + (0.05 + rs(k) * 0.1) + ')'; g.fillRect(k * 16, 0, 16, 256); g.fillStyle = 'rgba(15,6,0,0.6)'; g.fillRect(k * 16, 0, 2, 256); }
       const gg = g.createLinearGradient(0, 0, 0, 190); gg.addColorStop(0, 'rgba(255,200,115,0.85)'); gg.addColorStop(0.3, 'rgba(255,170,85,0.35)'); gg.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = gg; g.fillRect(0, 0, 1024, 190); g.fillStyle = '#2a170b'; g.fillRect(0, 232, 1024, 24); });
     const front = mesh(new THREE.CylinderGeometry(r, r, h, 48, 1, true, -ARC_TH * 0.995, ARC_TH * 1.99), roomMat(ft, { side: THREE.DoubleSide }), 0, h / 2, ARC_CZ); scene.add(front); }   // 前の板(お客さんの足もと)
-  scene.add(mesh(arcSlab(-0.35, -0.85, 0.86), mat('#3a2616'), 0, 0.86, 0));       // 中の調理台
+  scene.add(mesh(arcSlab(-0.35, -0.85, 0.86), mat('#7d5a38'), 0, 0.86, 0));       // 中の調理台
   scene.add(mesh(arcSlab(-0.35, -0.85, 0.04), mat('#9a9a96'), 0, 0.90, 0));        // ステンレス
   { const r = ARC_R - (GUEST_Z + 0.855), kt = canvasTex(1024, 256, (g) => {   // 調理場の側の面(大将から見える): ステンレスの引き出しと 冷蔵庫
       g.fillStyle = '#8f8b84'; g.fillRect(0, 0, 1024, 256); for (let k = 0; k < 10; k++) { const x = k * 102.4; g.fillStyle = k % 3 === 1 ? '#6e5236' : '#a9a59d'; g.fillRect(x + 4, 22, 94, 200); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 4, 22, 94, 3); g.fillStyle = 'rgba(40,30,20,0.4)'; g.fillRect(x + 4, k % 3 ? 88 : 219, 94, 3); g.fillStyle = '#5a554e'; g.fillRect(x + 34, 44, 34, 6); if (k % 3) g.fillRect(x + 34, 108, 34, 6); }
@@ -2292,7 +2298,7 @@ function createShop(canvas, opts) {
   /* 床の影: いすの下・カウンターの下を ふんわり暗く(物が 床に ちゃんと立って見える) */
   const shadowT = canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, 'rgba(10,4,0,0.75)'); r.addColorStop(0.55, 'rgba(10,4,0,0.35)'); r.addColorStop(1, 'rgba(10,4,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
   const shadowM = new THREE.MeshBasicMaterial({ map: shadowT, transparent: true, depthWrite: false });
-  const softShadow = (list, y) => { const gs = list.map(([x, z, w, d, ry]) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.rotateY(ry || 0); g.translate(x, y, z); return g; }); const m = new THREE.Mesh(mergeGeos(gs, ['position', 'normal', 'uv']), shadowM); m.renderOrder = 1; scene.add(m); return m; };
+  const softShadow = (list, y) => { const gs = list.map(([x, z, w, d, ry]) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.rotateY(ry || 0); g.translate(x, y, z); return g; }); const m = new THREE.Mesh(mergeGeos(gs.map((q) => q.toNonIndexed()), ['position', 'normal', 'uv']), shadowM); m.renderOrder = 1; scene.add(m); return m; };
   softShadow(Array.from({ length: N }, (_, i) => { const p = seatP(i); return [p[0], p[1], 0.85, 0.85, 0]; }).concat(Array.from({ length: N + 2 }, (_, i) => { const p = arcP((i - (N + 1) / 2) * SEAT_GAP, 0.25); return [p[0], p[1], 1.5, 1.1, p[2]]; })), 0.006);
   // おでん鍋
   const nabe = new THREE.Group();
@@ -2471,6 +2477,34 @@ function createShop(canvas, opts) {
   }
 
 
+  /* 立体の かざり(2026-12-29): 招き猫・酒だる・熊手・徳利・観葉植物・カウンターの小物。色つきの部品を 1つにまとめるので、いくつ置いても 描く回数は1回 */
+  {
+    const S = (r, a = 16, b = 12) => new THREE.SphereGeometry(r, a, b), C = (a, b, h, n = 20) => new THREE.CylinderGeometry(a, b, h, n), B = (x, y, z) => new THREE.BoxGeometry(x, y, z), T = (r, t, a = 6, b = 20) => new THREE.TorusGeometry(r, t, a, b);
+    const parts = [], put = (list, x, y, z, k = 1, ry = 0) => list.forEach((g) => { g.scale(k, k, k); g.rotateY(ry); g.translate(x, y, z); parts.push(g); }), p = paintGeo;
+    const cat = () => [   // 招き猫(右手をあげて 小判をだく)
+      p(S(0.1), '#fbf6ea', 0, 0.09, 0, { s: [1, 0.95, 0.9] }), p(S(0.082), '#fbf6ea', 0, 0.225, 0.008, { s: [1.12, 0.95, 0.95] }),
+      ...[-1, 1].flatMap((d) => [p(new THREE.ConeGeometry(0.03, 0.05, 10), '#fbf6ea', d * 0.052, 0.305, 0, { rz: -d * 0.3 }), p(new THREE.ConeGeometry(0.017, 0.032, 8), '#e8877a', d * 0.051, 0.302, 0.013, { rz: -d * 0.3 }), p(S(0.009, 8, 6), '#1d1510', d * 0.034, 0.236, 0.08, { s: [1, 1.3, 0.6] }), p(S(0.012, 8, 6), '#f3a99b', d * 0.056, 0.212, 0.068, { s: [1, 0.6, 0.5] }), p(S(0.04, 12, 8), '#fbf6ea', d * 0.06, 0.02, 0.055, { s: [1, 0.6, 1.3] })]),
+      p(S(0.007, 8, 6), '#e0706a', 0, 0.218, 0.086), p(C(0.025, 0.03, 0.13, 12), '#fbf6ea', 0.1, 0.24, 0.02, { rz: -0.18 }), p(S(0.032, 12, 8), '#fbf6ea', 0.112, 0.315, 0.022), p(C(0.026, 0.026, 0.08, 12), '#fbf6ea', -0.062, 0.115, 0.072, { rx: 1.1, rz: 0.5 }),
+      p(T(0.066, 0.009), '#c8261c', 0, 0.158, 0.005, { rx: Math.PI / 2 }), p(S(0.016, 10, 8), '#e8b83a', 0, 0.143, 0.078), p(S(0.045, 14, 10), '#e8b83a', -0.012, 0.085, 0.09, { s: [0.8, 1.15, 0.3] }), p(S(0.04, 10, 8), '#d08a3a', -0.05, 0.27, 0.0, { s: [0.9, 0.6, 1] })];
+    const daruma = (c = '#c8261c') => [p(S(0.06), c, 0, 0.055, 0, { s: [1, 0.98, 0.95] }), p(S(0.042, 14, 10), '#f6ead2', 0, 0.066, 0.03, { s: [1, 0.72, 0.7] }), ...[-1, 1].flatMap((d) => [p(S(0.0085, 8, 6), '#17100c', d * 0.016, 0.071, 0.058, { s: [1, 1, 0.5] }), p(B(0.018, 0.005, 0.004), '#17100c', d * 0.018, 0.087, 0.055, { rz: d * 0.35 })]), p(B(0.012, 0.03, 0.003), '#e8b83a', 0, 0.026, 0.053, { rx: -0.35 })];
+    const tokkuri = (c, b) => [p(new THREE.LatheGeometry([[0, 0], [0.032, 0], [0.038, 0.03], [0.034, 0.065], [0.014, 0.092], [0.013, 0.108], [0.021, 0.12], [0.017, 0.12], [0.009, 0.104]].map((q) => new THREE.Vector2(q[0], q[1])), 18), c), p(C(0.0385, 0.0385, 0.006, 18), b, 0, 0.032, 0)];
+    const taru = () => [p(C(0.225, 0.205, 0.42, 26), '#efe3c4', 0, 0.21, 0), p(C(0.212, 0.212, 0.02, 26), '#d8a866', 0, 0.425, 0), ...[0.05, 0.13, 0.3, 0.375].map((y) => p(T(0.214 + y * 0.03, 0.013, 6, 26), '#c79a4c', 0, y, 0, { rx: Math.PI / 2 })), p(T(0.228, 0.017, 6, 26), '#b8272a', 0, 0.215, 0, { rx: Math.PI / 2 })];
+    const plant = () => { const a = [p(C(0.14, 0.1, 0.24, 18), '#3d4a5c', 0, 0.12, 0), p(C(0.128, 0.128, 0.01, 18), '#3a2718', 0, 0.236, 0)]; for (let k = 0; k < 15; k++) { const an = k * 2.4, q = 0.25 + (k % 5) * 0.13; const leaf = S(0.1, 8, 6); leaf.scale(0.46, 0.09, 1.25); leaf.translate(0, 0, 0.12); leaf.rotateX(-q); leaf.rotateY(an); a.push(p(leaf, ['#3f7a45', '#2f6338', '#569052'][k % 3], 0, 0.3 + (k % 5) * 0.13, 0)); } a.push(p(C(0.012, 0.018, 0.66, 6), '#5a4024', 0, 0.52, 0)); return a; };
+    const ex = L / 2 + 0.35;   // カウンターの はしの外がわ
+    // 酒だるを 3つ重ねる(両はしの奥)。いちばん上に 招き猫・だるま
+    [-1, 1].forEach((d) => { const bx = d * (L / 2 + 0.72), bz = -1.72; put(taru(), bx - d * 0.24, 0, bz); put(taru(), bx + d * 0.24, 0, bz); put(taru(), bx, 0.44, bz); put(d < 0 ? cat() : daruma(), bx, 0.875, bz, d < 0 ? 1.25 : 2.6, -d * 0.35); });
+    [-1, 1].forEach((d) => put(plant(), d * (W / 2 - 0.4), 0, 3.2, 1.25));
+    { const q = arcP(L / 2 - 0.5, -0.6); put(cat(), q[0], 0.92, q[1], 0.95, q[2] - 0.35); }   // 調理台の上の 招き猫(お客さんから見える)
+    [-0.33, 0.3].forEach((t, k) => { const q = arcP(L * t, -0.58); put(tokkuri(k ? '#e9e1d0' : '#4a6078', k ? '#4a6078' : '#e9e1d0'), q[0], 0.92, q[1], 1.05); put(tokkuri('#7a4a34', '#e9e1d0'), q[0] + 0.09, 0.92, q[1] + 0.02, 0.9); });
+    // カウンターの上: 2席ごとに しょうゆ・はし立て・おしぼり
+    for (let i = 0; i < N - 1; i += 2) { const q = arcP(seatX(i, N) + SEAT_GAP / 2, -0.2); const L1 = [p(C(0.02, 0.026, 0.075, 14), '#2a1410', -0.04, 0.0375, 0), p(C(0.012, 0.02, 0.018, 12), '#c8261c', -0.04, 0.083, 0), p(C(0.03, 0.026, 0.085, 16), '#7d5130', 0.035, 0.0425, 0)]; for (let k = 0; k < 6; k++) L1.push(p(C(0.003, 0.0022, 0.12, 5), k % 2 ? '#a83a2a' : '#d8b07a', 0.035 + Math.cos(k) * 0.014, 0.085, Math.sin(k) * 0.014, { rz: Math.cos(k) * 0.12, rx: Math.sin(k) * 0.12 })); put(L1, q[0], COUNTER_Y, q[1], 1, q[2]); }
+    scene.add(painted(parts));
+    // 酒だるの紋(菰の絵)
+    const kom = canvasTex(256, 192, (g) => { g.fillStyle = '#efe3c4'; g.fillRect(0, 0, 256, 192); g.fillStyle = '#b8272a'; g.beginPath(); g.arc(128, 96, 70, 0, 7); g.fill(); g.fillStyle = '#fff6e0'; g.font = 'bold 92px ' + FONT_JP; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('祝', 128, 100); });
+    const kg = []; [-1, 1].forEach((d) => { const bx = d * (L / 2 + 0.72); [[bx - d * 0.24, 0], [bx + d * 0.24, 0], [bx, 0.44]].forEach(([x, y]) => { const c = new THREE.CylinderGeometry(0.233, 0.222, 0.24, 16, 1, true, -0.62 - d * 0.4, 1.24); c.translate(x, y + 0.215, -1.72); kg.push(c.toNonIndexed()); }); });
+    scene.add(new THREE.Mesh(mergeGeos(kg, ['position', 'normal', 'uv']), new THREE.MeshLambertMaterial({ map: kom })));
+  }
+
   // いす
   const stools = [];
   const stoolTop = mat('#a83a28'), stoolLeg = mat('#8a6a42'), stoolGeo = {};
@@ -2481,7 +2515,7 @@ function createShop(canvas, opts) {
       const ring = new THREE.TorusGeometry(0.145, 0.011, 6, 22); ring.rotateX(Math.PI / 2); ring.translate(0, 0.27, 0); const bar = new THREE.CylinderGeometry(0.008, 0.008, 0.29, 5); bar.rotateZ(Math.PI / 2); bar.translate(0, 0.27, 0);
       const pole = new THREE.CylinderGeometry(0.026, 0.03, STOOL_Y - 0.06, 10); pole.translate(0, (STOOL_Y - 0.06) / 2, 0); const base = new THREE.LatheGeometry([[0.2, 0], [0.198, 0.012], [0.12, 0.028], [0.03, 0.05]].map((q) => new THREE.Vector2(q[0], q[1])), 22);
       const rim = new THREE.CylinderGeometry(0.19, 0.19, 0.014, 24, 1, true); rim.translate(0, STOOL_Y - 0.062, 0);
-      stoolGeo.leg = mergeGeos([ring, bar, pole, base, rim], ['position', 'normal']);
+      stoolGeo.leg = mergeGeos([ring, bar, pole, base, rim].map((q) => (q.index ? q.toNonIndexed() : q)), ['position', 'normal']);
     }
     g.add(mesh(stoolGeo.top, stoolTop, 0, STOOL_Y, 0)); g.add(mesh(stoolGeo.leg, stoolLeg, 0, 0, 0));
     const hit = mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.6, 8), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.8, 0);
@@ -2524,6 +2558,8 @@ function createShop(canvas, opts) {
   let itemHitList = [], bumpKey = '', bumpAt = 0;
   const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
 
+  /* お客さんの目線では、大将が 自分の席の ななめ前より遠くへ行かない(はしの席でも 大将が 正面に見える)。ほかの人の画面には 影響しない */
+  const ownerShowX = () => { if ((view.mode !== 'first' && view.mode !== 'back') || view.seat < 0) return ownerTargetX; const x = seatX(view.seat, N), c = -Math.sign(x) * Math.min(0.3, Math.abs(x) * 0.3); return THREE.MathUtils.clamp(ownerTargetX, x + c - 0.42, x + c + 0.42); };
   // カメラ
   const view = { mode: 'overview', seat: -1, yaw: 0, pitch: 0, zoom: 1 };
   const camPos = new THREE.Vector3(0, 2.4, 4.4), camLook = new THREE.Vector3(0, 1.1, -0.5);
@@ -2604,6 +2640,19 @@ function createShop(canvas, opts) {
       if (behind || mxx - mnx > (X1 - X0) * 0.98 || mxy - mny > (Y1 - Y0) * 0.98) { if (wantFov < 76 && !behind) wantFov += 1.5; else wantPos.add(back); }
     }
   }
+  /* 縦の「全体」: 座っている人と大将が みんな 画面に入るように 向きと広さを合わせる(自分の席の人は 必ず 切れない) */
+  function fitOverview() {
+    const pts = [], add = (p) => pts.push(new THREE.Vector3(p[0], HEAD_Y + 0.2, p[1]), new THREE.Vector3(p[0], 0.75, p[1]));
+    seatAvatars.forEach((a, i) => { if (a) add(seatP(i)); }); if (view.seat >= 0) add(seatP(view.seat)); if (pts.length < 6) { add(seatP(0)); add(seatP(N - 1)); } add(arcP(ownerTargetX, OWNER_Z));
+    const cam = fitCam || (fitCam = new THREE.PerspectiveCamera(60, 1, 0.05, 100)), q = new THREE.Vector3(), right = new THREE.Vector3();
+    for (let it = 0; it < 24; it++) {
+      cam.fov = wantFov; cam.aspect = baseAspect; cam.updateProjectionMatrix(); cam.position.copy(wantPos); cam.lookAt(wantLook); cam.updateMatrixWorld();
+      let mnx = 9, mxx = -9, mny = 9, mxy = -9, bad = false; pts.forEach((v) => { q.copy(v).project(cam); if (q.z > 1) bad = true; mnx = Math.min(mnx, q.x); mxx = Math.max(mxx, q.x); mny = Math.min(mny, q.y); mxy = Math.max(mxy, q.y); });
+      if (bad) return; const D = wantPos.distanceTo(wantLook), t = Math.tan(THREE.MathUtils.degToRad(wantFov / 2)); right.setFromMatrixColumn(cam.matrixWorld, 0);
+      const ox = (mnx + mxx) / 2, oy = (mny + mxy) / 2 - 0.06; wantLook.addScaledVector(right, ox * t * baseAspect * D * 0.6); wantLook.y += oy * t * D * 0.6;
+      const w = mxx - mnx; if (w > 1.84 && wantFov < 84) wantFov += 1.5; else if (w < 1.7 && wantFov > 50) wantFov -= 1; else if (Math.abs(ox) < 0.02 && Math.abs(oy) < 0.02) return;
+    }
+  }
   /* 奥の壁ぎわの物(棚・木札・モニター・のれん)。大将の画面で 壁の向こうから映すときは隠す */
   let backStuff = null;
   function backList() {
@@ -2619,13 +2668,14 @@ function createShop(canvas, opts) {
     switch (view.mode) {
       case 'first': { const a = arcP(x, GUEST_Z + 0.26), b = arcP(x - Math.sign(x) * Math.min(0.62, Math.abs(x) * 0.42), -0.95); wantPos.set(a[0], 1.5, a[1]); wantLook.set(b[0], portrait ? 1.08 : 1.24, b[1]); break; }   // 勝手に動かさない(大将がほかの席へ行っても まっすぐ前のまま)   // 横向きは少し上を見る(モニターが入るように)   // 向きすぎると となりの頭でふさがる
       case 'back': { const sd = x > 0.05 ? -1 : 1;   // 肩ごし(お店の真ん中の側)に少しずらす。真後ろだと 自分の頭で料理がかくれていた(ノブさん 11-23)
-        const a = arcP(x + sd * (portrait ? 0.42 : 0.5), GUEST_Z + (portrait ? 1.2 : 1.3)), b = arcP(x - sd * 0.08, -0.5); wantPos.set(a[0], portrait ? 2.45 : 2.3, a[1]); wantLook.set(b[0], 0.98, b[1]); break; }
+        const a = arcP(x + sd * (portrait ? 0.42 : 0.5), GUEST_Z + (portrait ? 1.2 : 1.3)), b = arcP(x - sd * 0.08 + sd * Math.max(0, Math.abs(x) - 0.6) * 0.4, -0.5); wantPos.set(a[0], portrait ? 2.45 : 2.3, a[1]); wantLook.set(b[0], 0.98, b[1]); break; }
       case 'owner': ownerFrame(portrait); break;
       case 'ownerAll': viewShift = portrait ? 0 : 0.69;   // 大将の「全体」: お客さんの全体と同じ映し方。横向きは左の会話の欄の分 右へずらす
       // fall through
       default:
         if (portrait) { const ex = Math.max(0, N - 7) * 0.32; wantPos.set(L / 2 + 0.75 + ex * 0.4, 2.55 + ex * 0.35, 2.75 + ex); wantLook.set(-L * 0.12, 1.0, -0.35); wantFov = 64 + Math.max(0, N - 7) * 1.5;
-          if (N >= 10) { wantPos.set(Math.min(wantPos.x, L / 2 + 0.9), Math.min(wantPos.y, 2.85), Math.min(wantPos.z, 3.4)); wantLook.set(-L * 0.09, 1.0 - 0.17 * (N - 9), -0.3); wantFov = 64 + (N - 7) * 2.8; } }   // 10席より多いと カメラが かべ・天井の外に出て 9〜12番が映らず 暗かった(11-23)。部屋の中で 広く映す
+          if (N >= 10) { wantPos.set(Math.min(wantPos.x, L / 2 + 0.9), Math.min(wantPos.y, 2.85), Math.min(wantPos.z, 3.4)); wantLook.set(-L * 0.09, 1.0 - 0.17 * (N - 9), -0.3); wantFov = 64 + (N - 7) * 2.8; } if (view.mode === 'overview' && view.seat >= 0 && x < -0.05) { wantPos.x *= -1; wantLook.x *= -1; }
+          if (view.mode === 'overview') fitOverview(); }   // 10席より多いと カメラが かべ・天井の外に出て 9〜12番が映らず 暗かった(11-23)。部屋の中で 広く映す
         else { wantPos.set(0, 2.6, 3.25); wantLook.set(0, 1.0, -0.8); wantFov = fitFov(3.25, view.mode === 'ownerAll' ? 0.62 : 1); }
     }
     // 指でぐるっと見回す分
@@ -2744,10 +2794,10 @@ function createShop(canvas, opts) {
       m.scale.set(1 + k2 * 0.18, 1 - k2 * 0.12 + Math.sin(e * Math.PI * 2) * 0.05, 1 + k2 * 0.18); m.position.y = k2 * 0.03;
     }));
     tvStep(dt);
-    if (owner) { animateAvatar(owner, dt); lookNext(owner); if (!photo) { const u = owner.userData; u.sx = (u.sx == null ? ownerTargetX : u.sx) + (ownerTargetX - (u.sx == null ? ownerTargetX : u.sx)) * Math.min(1, dt * 3); const op = arcP(u.sx, OWNER_Z); owner.position.x = op[0]; owner.position.z = op[1]; owner.rotation.y = op[2]; } }   // 弓にそって歩く(お客さんのほうを向いたまま)
+    if (owner) { animateAvatar(owner, dt); lookNext(owner); if (!photo) { const u = owner.userData, tx = ownerShowX(); u.sx = (u.sx == null ? tx : u.sx) + (tx - (u.sx == null ? tx : u.sx)) * Math.min(1, dt * 3); const op = arcP(u.sx, OWNER_Z); owner.position.x = op[0]; owner.position.z = op[1]; owner.rotation.y = op[2]; } }   // 弓にそって歩く(お客さんのほうを向いたまま)
     const ov = view.mode === 'owner' && !photo;   // 大将の目線では、ちょうちんと壁のモニターは出さない(動画は左上の小窓)
-    lanterns.forEach((l, i) => { l.visible = !ov; l.rotation.z = Math.sin(clock.elapsedTime * 0.8 + i) * 0.03; });
-    tv2.visible = !ov;
+    lanterns.forEach((l, i) => { l.visible = !ov && !(view.mode === 'back' && l.position.distanceTo(camera.position) < 2.1); l.rotation.z = Math.sin(clock.elapsedTime * 0.8 + i) * 0.03; });
+    tv2.visible = !ov && (view.mode !== 'overview' || !!photo);   // お客さんの「全体」では 使わない(カメラのすぐ横で 黒い板に見えていた)
     if (celeb) celeb.tick(clock.elapsedTime, dt);
     confettiStep(dt);
     renderer.render(scene, camera);
