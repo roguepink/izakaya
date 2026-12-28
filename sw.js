@@ -3,7 +3,7 @@
    FILES(覚えるファイル)を変えたときだけ VERSION を 1つ上げる。 */
 const VERSION = 'izakaya-v121';
 const FILES = ['./', 'install.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'maskable-512.png', 'apple-touch-icon.png',
-  'css/style.css', 'js/config.js', 'js/avatar-data.js', 'js/net.js', 'js/scene3d.js', 'js/food3d.js', 'js/game-kit.js', 'js/app.js',
+  'css/style.css', 'js/config.js', 'js/avatar-data.js', 'js/net.js', 'js/scene3d.js', 'js/food3d.js', 'js/decor3d.js', 'js/game-kit.js', 'js/app.js',
   'vendor/three/build/three.module.js', 'vendor/three/build/three.core.js', 'shots/1.jpg', 'shots/2.jpg', 'shots/3.jpg', 'guide.html'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

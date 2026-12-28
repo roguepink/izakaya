@@ -4,6 +4,7 @@
    ===================================================================== */
 import * as THREE from '../vendor/three/build/three.module.js';
 import { makeFood } from './food3d.js';
+import { makeDecor } from './decor3d.js';
 
 const SEAT_GAP = 0.8;
 const STOOL_Y = 0.7;            // 座面の高さ
@@ -2182,7 +2183,7 @@ function createShop(canvas, opts) {
     if (d <= dMax || !portrait || few) {
       d = Math.min(Math.max(d, 1.7), dMax);
       const t = Math.tan(THREE.MathUtils.degToRad(fov / 2));
-      const sx = portrait ? cx + 0.17 * t * baseAspect * d : cx;   // 縦向きは 絵を少し左へ(右のボタン列の分)
+      const sx = portrait ? cx - 0.17 * t * baseAspect * d : cx;   // 縦向きは 絵を少し左へ(右のボタン列の分)
       wantFov = fov; wantPos.set(sx, CAM_Y + Math.max(0, d - 2.6) * 0.12, zn - d);
       wantLook.set(sx, HEAD_Y - (1 - 2 * p) * t * d, zn);   // 頭が上から p の高さに来るように、見る点を下げる
       return;
@@ -2385,7 +2386,7 @@ function createShop(canvas, opts) {
     const ov = view.mode === 'owner' && !photo;   // 大将の目線では、ちょうちんと壁のモニターは出さない(動画は左上の小窓)
     lanterns.forEach((l, i) => { l.visible = !ov && !(view.mode === 'back' && l.position.distanceTo(camera.position) < 2.1); l.rotation.z = Math.sin(clock.elapsedTime * 0.8 + i) * 0.03; });
     tv2.visible = !ov && (view.mode !== 'overview' || !!photo);   // お客さんの「全体」では 使わない(カメラのすぐ横で 黒い板に見えていた)
-    if (celeb) celeb.tick(clock.elapsedTime, dt);
+    if (celeb) celeb.tick(clock.elapsedTime, dt); if (decor) decor.tick(clock.elapsedTime, dt, backHidden, view.mode[0] === 'o' && view.mode !== 'overview');
     confettiStep(dt);
     renderer.render(scene, camera);
     if (api.onFrame) api.onFrame();
@@ -2434,7 +2435,7 @@ function createShop(canvas, opts) {
      奥の壁(お客さんから見える)と、入口の壁(大将から見える)の両方に飾る。派手に。
      back: 奥の壁ぎわの物(大将の画面で 壁の向こうから映すときは隠す) */
   const BULB = ['#ff3b3b', '#ffd23b', '#3bff6a', '#3bb8ff', '#ff6ae0'];
-  let celeb = null, celebKey = '';
+  let celeb = null, celebKey = '', decor = null, decorKey = '';
   function makeCeleb(kind, opts) {
     const back = new THREE.Group(), front = new THREE.Group(), mid = new THREE.Group(), blink = [], bob = [], fall = [];
     const bm = (c) => new THREE.MeshBasicMaterial({ color: c });
@@ -2600,8 +2601,14 @@ function createShop(canvas, opts) {
       if (celeb) { celeb.dispose(); celeb = null; }
       if (kind) celeb = makeCeleb(kind, opts);
     },
+    /* 季節の飾り: haru・natsu・aki・fuyu・matsuri・hana・''(なし)。お祝いの日は お祝いの飾りを 優先(重ねない) */
+    setDecor(kind) {
+      kind = celebKey && celebKey[0] !== '|' ? '' : kind || ''; if (kind === decorKey) return; decorKey = kind;
+      if (decor) { decor.dispose(scene); decor = null; }
+      if (kind) { decor = makeDecor(THREE, { L, W, TVG: TV_GAP, spots: Array.from({ length: Math.floor((N - 1) / 2) }, (q, k) => seatX(k * 2 + 1, N) + SEAT_GAP / 2), arcP, COUNTER_Y, painted, tex: canvasTex, FONT: FONT_JP })(kind); if (decor) [decor.back, decor.front, decor.mid].forEach((g) => scene.add(g)); }
+    },
     setMood(m) {
-      m = m || {}; const key = [m.light, m.lan, m.noren].join('|'); if (key === moodKey) return; moodKey = key;
+      m = m || {}; api.setDecor(m.decor); const key = [m.light, m.lan, m.noren].join('|'); if (key === moodKey) return; moodKey = key;
       const li = MOOD_LIGHT[m.light] || MOOD_LIGHT.normal; hemi.intensity = li[0]; pts.forEach((p) => { p.intensity = li[1]; p.color.set(li[3]); }); back.intensity = li[2]; roomMats.forEach((r) => { r.emissiveIntensity = li[4]; });
       moodLan = MOOD_LAN[m.lan] || MOOD_LAN.red; moodNoren = MOOD_NOREN[m.noren] || MOOD_NOREN.navy;
       lanterns.forEach((lg) => { const b = lg.children[0]; if (b && b.material && b.material.emissive) b.material.emissive.set(moodLan[1]); }); haloM.color.set(moodLan[1]).lerp(new THREE.Color('#ffffff'), 0.5);

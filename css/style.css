@@ -807,3 +807,9 @@ body.is-owner .tk-grid.small .tk-bub.keep { bottom: 50px; }
 .side-pick button span { font-size: 18px; }
 .side-pick button.on { border-color: var(--red); background: #fff1e6; color: var(--red); }
 .linkish { background: none; border: 0; padding: 0 0 0 6px; color: var(--red); font-weight: 700; text-decoration: underline; font-size: inherit; }
+/* 2026-12-29 字を大きくしたあとの 折り返し止め */
+.sbtn small, .chat .wh-btn small { white-space: nowrap; }
+#bOwner small, #bAi small { font-size: 11px; letter-spacing: -.06em; }
+.mk-tools button.chip { white-space: nowrap; }
+@media (max-width: 360px) { .mk-tools { gap: 4px; } .mk-tools button.chip { padding: 7px 8px; font-size: 12px; } }
+@media (orientation: landscape) and (max-height: 520px) { .chat .wh-btn small { font-size: 10px; } }

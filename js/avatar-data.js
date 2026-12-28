@@ -131,7 +131,7 @@ var AVATAR = {
   PRESETS: {
     m: [
       { name: 'サラリーマン', skin: 1, face: 'egg', hair: 'short', bangs: 'sideswept', hairColor: 0, eyes: 'clear', brows: 'natural', mouth: 'soft', beard: 'none', top: 'suit', topColor: 0, acc: 'thin' },
-      { name: 'カフェ好き', skin: 1, face: 'sharp', hair: 'medium', bangs: 'center', hairColor: 3, eyes: 'cool', brows: 'straight', mouth: 'flat', beard: 'none', top: 'knit', topColor: 9, acc: 'none' },
+      { name: 'カフェ好き', skin: 1, face: 'sharp', hair: 'short', bangs: 'center', hairColor: 3, eyes: 'cool', brows: 'thick', mouth: 'flat', beard: 'none', top: 'knit', topColor: 9, acc: 'none' },
       { name: '職人さん', skin: 3, face: 'square', hair: 'twoblock', bangs: 'up', hairColor: 0, eyes: 'sharp', brows: 'thick', mouth: 'grin', beard: 'stubble', top: 'work', topColor: 10, acc: 'none' },
       { name: 'ゆるパーマ', skin: 1, face: 'round', hair: 'perm', bangs: 'down', hairColor: 2, eyes: 'droopy', brows: 'natural', mouth: 'smile', beard: 'none', top: 'hoodie', topColor: 12, acc: 'cap' },
       { name: 'ダンディ', skin: 2, face: 'square', hair: 'back', hairColor: 7, eyes: 'cool', brows: 'thick', mouth: 'soft', beard: 'chin', top: 'jacket', topColor: 1, acc: 'none' },

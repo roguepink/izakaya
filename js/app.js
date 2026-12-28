@@ -2707,9 +2707,9 @@
   function celebNames() { var c = celeb(), ms = members(); return c && c.kind === 'birthday' ? (c.who || []).map(function (u) { return ms[u] ? honor(ms[u].name) : ''; }).filter(Boolean) : []; }
   var lastCeleb = null;
   function applyCeleb() {
-    if (scene.setMood) scene.setMood((tree.state || {}).mood);   // お店の雰囲気(大将が選ぶ 11-23)
     var k = celebKind(), names = celebNames();
     scene.setCelebrate(k, { names: names });
+    if (scene.setMood) scene.setMood((tree.state || {}).mood);   // お店の雰囲気(大将が選ぶ 11-23)。飾りは お祝いの後で決める
     document.body.classList.toggle('celeb', !!k);
     ['xmas', 'newyear', 'birthday'].forEach(function (x) { document.body.classList.toggle('celeb-' + x, k === x); });
     boardTick();
@@ -2987,6 +2987,7 @@
   /* お店の雰囲気(ノブさん 11-23「大将によって お店の雰囲気も変わるように。お客さんが大将に変わったときも 色々できた方が面白い」)
      state.mood = { light, lan, noren }。看板の名前は 交代のときと同じ state.live(その回だけ。次の回には持ちこさない) */
   var MOOD_OPTS = {
+    decor: ['🌸 季節の飾り', [['none', 'なし'], ['haru', '🌸 桜'], ['natsu', '🎐 風鈴'], ['aki', '🍁 紅葉'], ['fuyu', '⛄ 雪と椿'], ['matsuri', '🏮 お祭り'], ['hana', '💐 お花']]],
     light: ['💡 明るさ', [['bright', '☀️ 明るい'], ['normal', '🏮 ふつう'], ['dim', '🌙 しっとり']]],
     lan: ['🏮 ちょうちんの色', [['red', '赤'], ['white', '白'], ['yellow', '黄'], ['pink', '桜色']]],
     noren: ['🎌 のれんの色', [['navy', '紺'], ['red', '赤'], ['white', '白'], ['brown', '茶'], ['green', '緑']]]
@@ -3048,7 +3049,7 @@
     var bk = q('#seatNBack'); if (bk) bk.onclick = function () { var n = seatsFor(curSession()); if (n <= seatUsedMax()) { toast((seatUsedMax() + 1) + '番の席に人がいるので、戻せません', 2200); return; } net.update('state', { seatN: null }); setTimeout(function () { rebuildSeats(n); refreshSheet(true); }, 400); };
   }
   function moodSheetHTML() {
-    var md = (tree.state || {}).mood || {}, def = { light: 'normal', lan: 'red', noren: 'navy' };
+    var md = (tree.state || {}).mood || {}, def = { decor: 'none', light: 'normal', lan: 'red', noren: 'navy' };
     var h = '<div class="sh-sec">🏮 お店の雰囲気</div>';
     Object.keys(MOOD_OPTS).forEach(function (k) { var o = MOOD_OPTS[k], cur = md[k] || def[k];
       h += '<div class="ai-g">' + o[0] + '</div><div class="ph-chips cel-pick">' + o[1].map(function (x) { return '<button data-mood="' + k + ':' + x[0] + '"' + (cur === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>'; });
