@@ -35,10 +35,11 @@
 ## 本番にする(Firebase)
 1. https://console.firebase.google.com で プロジェクトを作る(無料の Spark プラン。カード登録なし)
 2. Realtime Database を作る(場所: シンガポール asia-southeast1)
-3. ルールを貼る(下)→ 公開
+3. ルールを貼る(下)→ 公開。**先に ログイン(匿名)と ルールの守りを 入れてから 開店する**
 4. データベースのアドレスを `SHOP.FIREBASE.databaseURL` に書く
 
-ルール(第1弾。ログインを足したら厳しくする):
+ルール: **「だれでも読み書きできる」ルール(`.read: true` / `.write: true`)は 使わない。** お店の会話を だれでも読めて、消せてしまう。
+開店の前に、ログイン(匿名でよい)を足し、「ログインした人だけ・自分の記録だけ書ける」ルールにする。それまでは、全部 閉じておく:
 ```json
-{ "rules": { "rooms": { "$room": { ".read": true, ".write": true } }, ".read": false, ".write": false } }
+{ "rules": { ".read": false, ".write": false } }
 ```
