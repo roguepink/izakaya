@@ -822,3 +822,107 @@ body.is-owner .tk-grid.small .tk-bub.keep { bottom: 50px; }
 .tb-help { position: relative; }
 .tb-help::after, .log-btn::after, .fz-btn::after { content: ''; position: absolute; inset: -8px; }
 .oq button:active { transform: scale(.96); }
+
+/* =====================================================================
+   仕上げ(2026-12-29): 絵柄をそろえる・押しやすく・かくれない
+   ===================================================================== */
+.ic { width: 1em; height: 1em; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ic .a { fill: var(--ic2, rgba(232,163,61,.42)); }
+.sbtn span { font-size: 25px; color: #ffeccb; }
+.side > #bView span { font-size: 25px; }
+#bOwner { --ic2: #c8261c; } .mm-b { --ic2: rgba(200,38,28,.22); }
+.mm-b span { font-size: 27px; color: #6b3a1c; }
+.side-pick .ic { display: inline-block; vertical-align: -.2em; margin-right: 4px; font-size: 20px; }
+.sbtn small em { font-style: normal; }
+button.sub { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 48px; --ic2: rgba(255,210,122,.4); }
+button.sub .ic { font-size: 21px; color: #ffdc9c; }
+
+/* 小さいボタンも 指で押しやすく(見た目の大きさは ひかえめのまま、当たる所を広く) */
+.tb-help, button.mini, .log-btn, .np, .np-skip, .toast-btn, .mk-sex button { position: relative; }
+.log-btn { position: absolute; }
+.tb-help::after, button.mini::after, .log-btn::after, .np::after, .np-skip::after, .toast-btn::after, .mk-sex button::after { content: ''; position: absolute; inset: -8px; }
+.topbar .tb-help { width: 32px; height: 32px; margin: -2px -6px -2px 8px; }
+button.mini { width: 38px; height: 38px; font-size: 16px; }
+.sh-head { padding: 10px 12px 6px 18px; font-size: 20px; }
+.phrases button, .tk-quick button, .mine button { min-height: 40px; }
+.mn-tabs button { min-height: 42px; }
+.li button { min-height: 40px; padding: 7px 16px; }
+.rs-me button { min-height: 42px; padding: 8px 16px; font-size: 14px; }
+
+/* 決まり文句の右はし: まだ続きがあると分かるように うすく消える */
+.acts { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.phrases, .mine, .mn-tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); padding-right: 22px; }
+/* おしゃべり画面: 顔を大きくするため 下のボタンは 1列に */
+body.talk-on .acts { flex-direction: row; overflow-x: auto; scrollbar-width: none; padding-right: 22px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+body.talk-on .acts::-webkit-scrollbar { display: none; }
+body.talk-on .acts > * { flex: none; overflow: visible; padding-right: 0; -webkit-mask-image: none; mask-image: none; }
+@media (orientation: portrait) {
+  body.talk-on .side { left: 8px; flex-wrap: nowrap; justify-content: flex-start; }
+  body.talk-on .side > .sbtn { flex: 1 1 0; min-width: 0; max-width: 62px; width: auto; }
+  body.talk-on .sbtn small { white-space: nowrap; }
+  body.talk-on .sbtn small em { display: none; }
+}
+/* 残った言葉は 髪の所に(目と口を かくさない) */
+.tk-bub.keep, .tk-grid.small .tk-bub.keep, body.is-owner .tk-bub.keep, body.is-owner .tk-grid.small .tk-bub.keep { top: 5px; bottom: auto; }
+body.is-owner .tk-serve, body.is-owner .tk-grid.small .tk-serve { bottom: 4px; right: 4px; }
+body.is-owner .tk-nm, body.is-owner .tk-card.dr .tk-nm { max-width: calc(100% - 88px); }
+body.is-owner .tk-ord, body.is-owner .tk-grid.small .tk-ord { bottom: 36px; left: 5px; }
+body.is-owner .tk-dr, body.is-owner .tk-grid.small .tk-dr { bottom: 38px; right: 8px; }
+
+/* お知らせ */
+.toast { width: max-content; max-width: min(88vw, 420px); border-radius: 20px; line-height: 1.5; text-wrap: balance; box-shadow: 0 6px 20px rgba(0,0,0,.4); box-sizing: border-box; }
+.toast.has-btn { border-radius: 24px; } .toast-btn { min-height: 38px; padding: 6px 16px; }
+
+/* 乾杯の合図: お品書きなどを見ている間は 上に小さく */
+@media (orientation: portrait) {
+  body.sheet-on .kp { bottom: auto; top: calc(var(--sat) + 8px); flex-direction: row; }
+  body.sheet-on .kp-join { font-size: 16px; padding: 10px 18px; }
+  body.talk-on:not(.sheet-on) .kp { bottom: calc(var(--sab) + 74px); }
+}
+.kp-banner { font-size: min(30px, 7.6vw); }
+
+/* アバターを作る */
+.mk-tools { left: auto; right: 10px; top: 8px; bottom: 8px; flex-direction: column; justify-content: center; }
+button.chip { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 58px; min-height: 46px; padding: 4px 2px; border-radius: 14px; }
+button.chip .ic { font-size: 22px; color: #ffeccb; } button.chip b { font-size: 11.5px; line-height: 1.2; }
+button.chip.on { background: rgba(232,163,61,.9); color: var(--ink); } button.chip.on .ic { color: var(--ink); }
+.mk-tabs { gap: 5px; padding: 8px 10px; }
+.mk-tabs button { flex: 1 0 auto; min-height: 42px; padding: 8px 9px; }
+.mk-sex button { min-height: 38px; padding: 6px 14px; font-size: 13px; }
+.mk-sexpick button { padding: 10px 8px 14px; gap: 6px; }
+.mk-sexpick canvas { width: min(118px, 30vw); height: min(118px, 30vw); border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fff3d6, #dcbf8c); }
+.mk-body input[type=range], .sheet input[type=range] { min-height: 40px; accent-color: var(--gold); }
+#meFace, .rs-me canvas { background: radial-gradient(circle at 50% 35%, #fff0cf, #d6b988); }
+
+/* 料理の写真(お店の 3D の料理を そのまま撮ったもの) */
+.fp { display: block; flex: none; width: 56px; height: 56px; border-radius: 12px; background: #573c28 url(../img/menu.webp) no-repeat; font-style: normal; }
+.fp.emo { display: flex; align-items: center; justify-content: center; background: #f1e3c4; font-size: 30px; }
+.fp.big { grid-row: 1 / 3; width: 62px; height: 62px; }
+.fp.mid { width: 48px; height: 48px; border-radius: 10px; }
+.fp.mini { width: 28px; height: 28px; border-radius: 50%; margin: -2px 0 -2px -5px; }
+.mine button { display: flex; align-items: center; gap: 6px; }
+.osu-tag .fp.osu { width: 52px; height: 52px; border-radius: 8px; line-height: 1; }
+.mn-card { grid-template-columns: 62px 1fr; column-gap: 8px; padding: 6px 5px 6px 6px; min-height: 78px; }
+.mn-card.off .fp { filter: grayscale(.5); }
+.mn-name { align-self: end; font-size: 14px; letter-spacing: -.02em; text-wrap: balance; } .mn-desc { align-self: start; letter-spacing: -.02em; text-wrap: balance; } .mn-desc:empty { display: none; } .mn-name:has(+ .mn-desc:empty) { grid-row: 1 / 3; align-self: center; }
+@media (max-width: 340px) {
+  .card button.sub { font-size: 13.5px; gap: 4px; padding: 10px 2px; } .card button.sub .ic { font-size: 18px; }
+  .mk-tabs { gap: 3px; padding: 8px 6px; } .mk-tabs button { font-size: 13px; padding: 8px 5px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .sbtn span, .side > #bView span { font-size: 21px; }
+  .phrases button, .tk-quick button, .mine button { min-height: 34px; }
+  .topbar .tb-help { width: 28px; height: 28px; }
+  .acts { gap: 4px; }
+}
+/* はじめに 女性・男性を選ぶ画面: 顔を大きく、まん中に */
+#maker.sex-step .mk-preview, #maker.sex-step .mk-tabs { display: none; }
+#maker.sex-step .mk-body { display: flex; align-items: center; justify-content: center; background: none; }
+#maker.sex-step .mk-sexpick canvas { width: min(150px, 36vw, 40vh); height: min(150px, 36vw, 40vh); }
+#maker.sex-step .mk-sexpick p { font-size: 17px; margin-bottom: 14px; }
+@media (orientation: landscape) and (max-height: 520px) { #maker.sex-step { display: flex; } #maker.sex-step .mk-sexpick canvas { width: 32vh; height: 32vh; } #maker.sex-step .mk-sexpick p { font-size: 15px; margin-bottom: 2px; } #maker.sex-step .mk-sexpick p br { display: none; } }
+.sheet input[type=checkbox] { appearance: none; -webkit-appearance: none; width: 26px; height: 26px; border: 2px solid #b98f4e; border-radius: 8px; background: #fffaf0; flex: none; margin: 0 8px 0 0; vertical-align: middle; display: inline-grid; place-content: center; }
+.sheet input[type=checkbox]:checked { background: var(--red); border-color: var(--red); }
+.sheet input[type=checkbox]:checked::before { content: '✓'; color: #fff; font-weight: 900; font-size: 17px; line-height: 1; }
+.kp-count { white-space: nowrap; }
+.mn-desc { letter-spacing: -.05em; }

@@ -63,8 +63,8 @@
     </div>
     <button id="enterBtn" class="big">🏮 のれんをくぐる</button>
     <div class="row2">
-      <button id="makerBtn" class="sub">🎨 アバターを作る</button>
-      <button id="reserveBtn" class="sub">📅 席を予約</button>
+      <button id="makerBtn" class="sub"><span data-ic="shirt"></span>アバターを作る</button>
+      <button id="reserveBtn" class="sub"><span data-ic="calendar"></span>席を予約</button>
     </div>
     <div id="entMsg" class="msg"></div>
     <div id="modeNote" class="note"></div>
@@ -81,10 +81,10 @@
   <div class="mk-preview">
     <canvas id="preview"></canvas>
     <div class="mk-tools">
-      <button id="mkZoom" class="chip">🔍 顔</button>
-      <button id="mkRandom" class="chip">🎲 おまかせ</button>
-      <button id="mkUndo" class="chip" disabled>↩ 戻す</button>
-      <button id="mkCheer" class="chip">🍻 乾杯</button>
+      <button id="mkZoom" class="chip"><span data-ic="face"></span><b>顔</b></button>
+      <button id="mkRandom" class="chip"><span data-ic="dice"></span><b>おまかせ</b></button>
+      <button id="mkUndo" class="chip" disabled><span data-ic="undo"></span><b>戻す</b></button>
+      <button id="mkCheer" class="chip"><span data-ic="beer"></span><b>乾杯</b></button>
     </div>
     <div class="mk-hint">指で左右にうごかすと回ります</div>
   </div>
@@ -120,24 +120,22 @@
   </div>
   <div class="np-row"><button id="nowPlaying" class="np">🎵 <span id="npTitle">—</span></button><button id="npSkip" class="np-skip owner-only">⏭ 次へ</button></div>
   <div class="side">
-    <button id="bMore" class="sbtn"><span>☰</span><small>ほか</small></button>
-    <button id="bView" class="sbtn" title="見え方"><span>👁</span><small>見え方</small></button>
-    <button id="bMusic" class="sbtn"><span>🎵</span><small>曲</small></button>
-    <button id="bMenu" class="sbtn"><span>🍺</span><small>注文</small></button>
-    <button id="bPhoto" class="sbtn"><span>📸</span><small>撮影</small></button>
-    <button id="bGame" class="sbtn hidden"><span>🎮</span><small>ゲーム</small></button>
-    <button id="bCos" class="sbtn hidden"><span>👕</span><small>着がえ</small></button>
-    <button id="bOrders" class="sbtn owner-only"><span>📋</span><small>注文票</small><i id="ordBadge" class="badge hidden">0</i></button>
-    <button id="bAi" class="sbtn owner-only hidden"><span>👧</span><small>アイちゃん</small><i id="aiDot" class="ai-dot hidden"></i></button>
-    <button id="bOwner" class="sbtn owner-only"><span>🏮</span><small>大将の操作</small></button>
-    <button id="bBot" class="sbtn hidden"><span>🤖</span><small>おためし客</small></button>
-    <button id="bLeave" class="sbtn"><span>🚪</span><small>帰る</small></button>
+    <button id="bMore" class="sbtn"><span data-ic="more"></span><small>ほか</small></button>
+    <button id="bView" class="sbtn" title="見え方"><span data-ic="view"></span><small>見え方</small></button>
+    <button id="bMusic" class="sbtn"><span data-ic="music"></span><small>曲</small></button>
+    <button id="bMenu" class="sbtn"><span data-ic="beer"></span><small>注文</small></button>
+    <button id="bPhoto" class="sbtn"><span data-ic="camera"></span><small>撮影</small></button>
+    <button id="bGame" class="sbtn hidden"><span data-ic="game"></span><small>ゲーム</small></button>
+    <button id="bCos" class="sbtn hidden"><span data-ic="shirt"></span><small>着がえ</small></button>
+    <button id="bOrders" class="sbtn owner-only"><span data-ic="orders"></span><small>注文票</small><i id="ordBadge" class="badge hidden">0</i></button>
+    <button id="bAi" class="sbtn owner-only hidden"><span data-ic="ai"></span><small>アイ<em>ちゃん</em></small><i id="aiDot" class="ai-dot hidden"></i></button>
+    <button id="bOwner" class="sbtn owner-only"><span data-ic="lantern"></span><small><em>大将の</em>操作</small></button>
+    <button id="bBot" class="sbtn hidden"><span data-ic="bot"></span><small>おためし客</small></button>
+    <button id="bLeave" class="sbtn"><span data-ic="door"></span><small>帰る</small></button>
   </div>
   <div class="bottom">
     <div id="pickHint" class="pick-hint">空いている席を押して座ってください</div>
-    <div id="mine" class="mine hidden"></div>
-    <div id="tkQuick" class="tk-quick hidden"></div>
-    <div id="phrases" class="phrases"></div>
+    <div class="acts"><div id="mine" class="mine hidden"></div><div id="phrases" class="phrases"></div><div id="tkQuick" class="tk-quick hidden"></div></div>
     <div class="log-wrap"><div id="log" class="log"></div><button id="fzBtn" class="fz-btn" type="button">Aa 字の大きさ<b>ふつう</b></button><button id="logBtn" class="log-btn" type="button">全部見る ▲</button></div>
     <div id="toChip" class="to-chip hidden"><span id="toName"></span><button type="button" id="toClear" aria-label="消す">✕ 消す</button></div>
     <form id="chatForm" class="chat">
@@ -151,7 +149,7 @@
 <!-- ============ 下から出る板 ============ -->
 <div id="sheetBack" class="hidden"></div>
 <div id="sheet" class="sheet hidden">
-  <div class="sh-head"><b id="shTitle"></b><button id="shClose" class="mini">✕</button></div>
+  <div class="sh-head"><b id="shTitle"></b><button id="shClose" class="mini" aria-label="閉じる">✕</button></div>
   <div id="shBody" class="sh-body"></div>
 </div>
 
@@ -196,6 +194,8 @@
 <script src="js/boot.js"></script>
 <script src="owner/flag.js"></script>
 <script src="js/config.js"></script>
+<script src="js/menu-pics.js"></script>
+<script src="js/icons.js"></script>
 <script src="js/avatar-data.js"></script>
 <script src="js/net.js"></script>
 <script type="module" src="js/scene3d.js"></script>

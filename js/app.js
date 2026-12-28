@@ -774,7 +774,7 @@
     if (OWNER_MODE) document.body.classList.add('is-owner');
     $('modeNote').textContent = LOCAL ? 'いまは「おためしモード」です。このスマホ(パソコン)の中だけで動きます。' : (OWNER_MODE && !SHOP.OWNER_HASH ? '大将の合言葉がまだ決まっていません(おためし中)' : '');
     if (OWNER_MODE) $('modeNote').textContent += (OWNER_MODE ? ' その回のマスターは、ノブさんから聞いた合言葉で入れます。' : '');
-    drawFace2D($('meFace'), myAvatar());
+    drawFace($('meFace'), myAvatar());
     // 合言葉がいらない店なら、すぐ店の様子を読みこむ(営業中かどうか・予約を見るため)
     if (DEMO) startDemo();
     else if (!SHOP.PASSCODE_HASH) connect('main');
@@ -1814,6 +1814,7 @@
     reqs.sort(function (a, b) { return b.p.y - a.p.y; });
     reqs.forEach(function (r) {
       if (r.p.y < 0 || r.p.y > innerHeight + 40) return;   // 画面の外(目線のときの うしろの席など)は 出さない
+      if (r.p.x > innerWidth + 24) r.text += ' ▶'; else if (r.p.x < -24) r.text = '◀ ' + r.text;   // 横の見えない席の人: どちらにいるか 矢印で(12-29)
       var cls = r.cls, s = size(r.key, cls, r.text, r.click), x = clampX(r.p.x, s[0]), y = down(x, r.p.y, s), q = hit(x, y, s);
       if (q) {
         var c2 = r.cls + ' moved', s2 = size(r.key, c2, r.text, r.click), x2 = clampX(r.p.x, s2[0]), y2 = down(x2, r.p.y, s2), g = 0;
@@ -2046,7 +2047,7 @@
     var h = list.map(function (x) {
       var it = menuItem(x.id) || { emoji: '🍽️', name: x.id }, drink = it.kind === 'drink';
       var verb = drink ? (x.half ? '飲み干す' : '飲む') : (x.half ? '食べ終わる' : '食べる');
-      return '<button data-eat="' + esc(x.key) + '">' + it.emoji + ' <b>' + verb + '</b></button>';
+      return '<button data-eat="' + esc(x.key) + '">' + foodPic(menuItem(x.id), 'mini') + '<b>' + verb + '</b></button>';
     }).join('');
     if (!OWNER_MODE && !DEMO && inside && mySeat >= 0 && !itsumoUsed && itsumoItems().length) h = '<button data-itsumo="1" class="itsumo">🍶 <b>いつもの</b> ' + itsumoItems().map(function (id) { return menuItem(id).emoji; }).join('') + '</button>' + h;
     if (list.length && !tipShown) { tipShown = true; lsSet('iz-tip-eat', 1); setTimeout(function () { toast('料理や飲み物を そのまま押しても、食べたり飲んだりできます', 3500); }, 1500); }
@@ -2229,13 +2230,18 @@
 
   /* ---------------- 下から出る板 ---------------- */
   var sheetKind = '', sheetArg = null;
-  function openSheet(kind, arg) { sheetOpenAt = Date.now(); sheetKind = kind; sheetArg = arg; $('sheet').classList.remove('hidden'); $('sheetBack').classList.remove('hidden'); refreshSheet(true); }
-  function closeSheet() { sheetKind = ''; $('sheet').classList.add('hidden'); $('sheetBack').classList.add('hidden'); }
+  function openSheet(kind, arg) { sheetOpenAt = Date.now(); document.body.classList.add('sheet-on'); setTimeout(function () { placeToast($('toast')); }, 0); sheetKind = kind; sheetArg = arg; $('sheet').classList.remove('hidden'); $('sheetBack').classList.remove('hidden'); refreshSheet(true); }
+  function closeSheet() { sheetKind = ''; document.body.classList.remove('sheet-on'); $('sheet').classList.add('hidden'); $('sheetBack').classList.add('hidden'); }
   var sheetOpenAt = 0;
   $('shClose').onclick = function () { if (sheetKind === 'batonAsk') { batonAnswer(false); return; } closeSheet(); };   // 頼まれた画面の ✕ は「ことわる」
   $('sheetBack').onclick = function () { if (sheetKind === 'batonAsk') return; if (Date.now() - sheetOpenAt > 450) closeSheet(); };   // 頼まれた画面は 外を押しても閉じない(うっかり消さない)
   /* お品書き: 分類の見出しで切りかえ。置けない物は うすく、理由を出す */
   var menuCat = (SHOP.CATS && SHOP.CATS[0] && SHOP.CATS[0].id) || 'drink';
+  /* 料理の写真(img/menu.webp・tools/make-menu-photos.py)。写真が無い品は 絵文字 */
+  function foodPic(m, cls) {
+    var M = window.MENU_PICS, i = M && m ? M.at[m.id] : null; if (i == null) return '<i class="fp emo ' + (cls || '') + '">' + ((m && m.emoji) || '🍽️') + '</i>';
+    return '<i class="fp ' + (cls || '') + '" style="background-size:' + M.cols * 100 + '% ' + M.rows * 100 + '%;background-position:' + (i % M.cols) * 100 / (M.cols - 1) + '% ' + Math.floor(i / M.cols) * 100 / Math.max(1, M.rows - 1) + '%"></i>';
+  }
   function menuHTML(seat) {
     var c = seatCounts(seat), cats = (SHOP.CATS || [{ id: 'drink', name: '飲み物', emoji: '🍺' }]).filter(function (ct) { return !ct.only || celebKind(); });
     cats = cats.filter(function (ct) { return ct.only; }).concat(cats.filter(function (ct) { return !ct.only; }));   // 限定を いちばん前に
@@ -2251,7 +2257,7 @@
       var pend = OWNER_MODE && seat !== mySeat && pendingOrderKey(seat, m.id), why = pend ? '' : whyNot(seat, m.id);
       h += '<button class="mn-card' + (m.pun ? ' pun' : '') + (why ? ' off' : '') + (pend ? ' ordered' : '') + '" data-id="' + esc(m.id) + '">' + (pend ? '<i class="mn-badge ord">📋 注文</i>' : '') +
         (m.pun ? '<i class="mn-badge">名物</i>' : '') +
-        '<span class="mn-emoji">' + m.emoji + '</span><span class="mn-name">' + esc(m.name) + '</span>' +
+        foodPic(m, 'big') + '<span class="mn-name">' + esc(m.name) + '</span>' +
         '<span class="mn-desc">' + esc(why || m.desc || '') + '</span></button>';
     });
     return h + '</div>';
@@ -2294,7 +2300,7 @@
       html += '<div class="sh-sec">🔊 音の大きさ</div><div class="vol">🔈<input id="volIn" type="range" min="0" max="1" step="0.05" value="' + vol + '">🔊</div>';
       html += '<div class="sh-sec">🔋 画面の動き</div><div class="btn-row perf-row">' + ['eco', 'normal', 'smooth'].map(function (k) { return '<button data-perf="' + k + '" class="' + (k === perfMode ? 'red' : 'gray') + '">' + PERF[k].name + '</button>'; }).join('') + '</div><p class="small-note">熱くなる・電池が気になるときは 省エネに。</p>';
       var sp = sidePick();
-      html += '<div class="sh-sec">📌 右に出すボタン(' + sp.length + ' / ' + SIDE_MAX + ')</div><div class="side-pick">' + SIDE_CAND.map(function (x) { var on = sp.indexOf(x[0]) >= 0; return '<button data-side="' + x[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '"><span>' + x[1] + '</span>' + x[2] + (on ? ' ✓' : '') + '</button>'; }).join('') +
+      html += '<div class="sh-sec">📌 右に出すボタン(' + sp.length + ' / ' + SIDE_MAX + ')</div><div class="side-pick">' + SIDE_CAND.map(function (x) { var on = sp.indexOf(x[0]) >= 0; return '<button data-side="' + x[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '"><span>' + ICON.of(x[0], x[1]) + '</span>' + x[2] + (on ? ' ✓' : '') + '</button>'; }).join('') +
         '</div><p class="small-note">押すと、右の列に出す・しまう が切りかわります。しまった物は「☰ ほか」の中にあります。<button id="sideReset" class="linkish">はじめの並びに戻す</button></p>';
       html += '<p class="small-note">どれも このスマホだけの設定です。</p>';
     }
@@ -2339,7 +2345,7 @@
       }
       html += '<div class="list">';
       if (!ok.length) html += '<div class="li"><div class="t"><small>注文はありません</small></div></div>';
-      ok.forEach(function (k) { var it = menuItem(o[k].item) || { emoji: '🍽️', name: o[k].item }; html += '<div class="li"><div class="t">' + it.emoji + ' ' + esc(it.name) + '<small>' + (okSeat(o[k].seat) ? o[k].seat + 1 : '?') + '番 ' + esc(honor(o[k].name)) + '</small></div>' + (OWNER_MODE && am !== 'hand' ? '<span class="auto-tag">⏱ 自動</span>' : '') + '<button data-serve="' + esc(k) + '">出す</button></div>'; });
+      ok.forEach(function (k) { var it = menuItem(o[k].item) || { emoji: '🍽️', name: o[k].item }; html += '<div class="li">' + foodPic(menuItem(o[k].item), 'mid') + '<div class="t">' + esc(it.name) + '<small>' + (okSeat(o[k].seat) ? o[k].seat + 1 : '?') + '番 ' + esc(honor(o[k].name)) + '</small></div>' + (OWNER_MODE && am !== 'hand' ? '<span class="auto-tag">⏱ 自動</span>' : '') + '<button data-serve="' + esc(k) + '">出す</button></div>'; });
       html += '</div>';
       if (OWNER_MODE) {   // 注文がなくても、席をえらんで出せる
         var sb2 = ''; for (var si = 0; si < N; si++) { var su = seatUid(si), sm = su && members()[su]; if (sm && fresh(sm)) sb2 += '<button data-seatserve="' + si + '">🍶 ' + (si + 1) + '番 ' + esc(honor(sm.name)) + '</button>'; }
@@ -2783,7 +2789,7 @@
   function osuBoardHTML(seat) {
     var L = osuList(); if (!L.length) return '';
     return '<div class="osu-board"><div class="osu-ttl">大将の おすすめ</div><div class="osu-tags">' + L.map(function (id) { var m = menuItem(id), why = whyNot(seat, id);
-      return '<button class="osu-tag' + (why ? ' off' : '') + '" data-osuorder="' + esc(id) + '"><i>' + m.emoji + '</i><span>' + esc(m.name) + '</span></button>'; }).join('') + '</div></div>';
+      return '<button class="osu-tag' + (why ? ' off' : '') + '" data-osuorder="' + esc(id) + '">' + foodPic(m, 'osu') + '<span>' + esc(m.name) + '</span></button>'; }).join('') + '</div></div>';
   }
   /* わたしの店(ノブさん 11-23): 雰囲気と看板を この端末に覚えて、1回で呼び出す。アイちゃんの服・曲は覚えない */
   function myShop() { var v = lsGet('iz-myshop', null); return v && typeof v === 'object' && (v.mood || v.name) ? v : null; }
@@ -3484,7 +3490,7 @@
   function fzName() { var v = fzGet(); return FZ.filter(function (x) { return x[0] === v; })[0][1]; }
   function moreRender() {
     $('moreMenu').innerHTML = '<div class="mm-grid">' + moreItems().map(function (x) {
-      return '<button type="button" class="mm-b' + (x[0] === 'bLeave' ? ' mm-leave' : '') + '" data-mm="' + x[0] + '"><span>' + x[1] + '</span><small>' + x[2] + (x[0] === 'fz' ? '<b>' + fzName() + '</b>' : '') + '</small></button>';
+      return '<button type="button" class="mm-b' + (x[0] === 'bLeave' ? ' mm-leave' : '') + '" data-mm="' + x[0] + '"><span>' + ICON.of(x[0], x[1]) + '</span><small>' + x[2] + (x[0] === 'fz' ? '<b>' + fzName() + '</b>' : '') + '</small></button>';
     }).join('') + '</div>';
     $('moreMenu').querySelectorAll('[data-mm]').forEach(function (b) { b.onclick = function (e) {
       e.stopPropagation(); var k = b.getAttribute('data-mm');
@@ -3754,7 +3760,7 @@
   function renderReserve() {
     var s = reserveSession(), n = now(), html = '';
     var me = myAvatar();
-    html += '<div class="rs-me"><canvas id="rsFace" width="96" height="96"></canvas><div><b>' + esc(sama(ME.name)) + '</b><small>この名前とアバターで予約します</small></div><button id="rsAv">アバターを変える</button></div>';
+    html += '<div class="rs-me"><canvas id="rsFace" width="96" height="96"></canvas><div><b>' + esc(sama(ME.name)) + '</b><small>この姿で予約します</small></div><button id="rsAv">着がえる</button></div>';
     if (!s) html += '<p class="rs-help">予約できる回がありません。</p>';
     else if (!LOCAL && n < reserveOpenAt(s)) {
       html += '<div class="rs-day"><div class="rs-date">' + fmtDay(s.start) + ' ' + fmtTime(s.start) + '〜' + fmtTime(s.end) + '</div>' +
@@ -3771,7 +3777,7 @@
       html += '</div>' + (LOCAL ? '<p class="small-note" style="color:#c9b38a">おためしモードなので、時間に関係なく予約できます。</p>' : '') + '</div>';
     }
     $('rsList').innerHTML = html;
-    drawFace2D($('rsFace'), me);
+    drawFace($('rsFace'), me);
     $('rsAv').onclick = function () { pendingReserve = true; $('reserve').classList.add('hidden'); openMaker(); };
     $('rsList').querySelectorAll('.rs-seats button').forEach(function (b) {
       b.onclick = function () {
@@ -3815,7 +3821,7 @@
   var preview = null, draft = null, mkTab = 0;
   function sexLabel(x) { return x === 'f' ? '女性' : '男性'; }
   var GUEST_TABS = [
-    { name: '✨ かんたん', build: function () {
+    { name: 'かんたん', build: function () {
       var h = '<div class="mk-sex">' + sexLabel(draft.sex) + 'のアバター <button data-resex="1">女性/男性を選びなおす</button></div>';
       h += '<div class="mk-sec">① まるごと選ぶ</div><div class="opts pic">';
       AVATAR.PRESETS[draft.sex].forEach(function (p, i) { h += '<button data-preset="' + i + '">' + thumb(Object.assign({ ahoge: 'off' }, p), 'bust') + esc(p.name) + '</button>'; });
@@ -3961,13 +3967,14 @@
   function renderMaker() {
     var tbox = $('mkTabs'), body = $('mkBody');
     $('mkSave').disabled = sexStep;
-    document.querySelector('.mk-tools').classList.toggle('hidden', sexStep);
+    document.querySelector('.mk-tools').classList.toggle('hidden', sexStep); $('maker').classList.toggle('sex-step', sexStep);
     if (sexStep) {   // さいしょに 女性/男性 を選ぶ
       tbox.innerHTML = '';
       body.innerHTML = '<div class="mk-sexpick"><p>' + (OWNER_MODE ? '大将の' : '') + 'アバターを作ります。<br>まず、どちらかを選んでください。</p>' +
-        '<button data-sex="f"><span>👩</span>女性</button><button data-sex="m"><span>👨</span>男性</button>' +
+        '<button data-sex="f"><canvas width="240" height="240"></canvas>女性</button><button data-sex="m"><canvas width="240" height="240"></canvas>男性</button>' +
         '<small>髪型・目・服・小物が、それぞれ女性用・男性用になります。</small></div>';
-      body.querySelectorAll('[data-sex]').forEach(function (b) { b.onclick = function () { chooseSex(b.getAttribute('data-sex')); }; });
+      body.querySelectorAll('[data-sex]').forEach(function (b) { var x = b.getAttribute('data-sex'); b.onclick = function () { chooseSex(x); };
+        var pv = AVATAR.PRESETS[x][0]; if (OWNER_MODE) pv = Object.assign({}, pv, { owner: true, acc: 'none' }, (x === 'f' ? OWNER_PRESETS_F : OWNER_PRESETS)[0]); drawFace(b.querySelector('canvas'), AVATAR.fix(Object.assign({ sex: x }, pv))); });
       return;
     }
     var T = tabs();
@@ -3976,6 +3983,7 @@
       T.forEach(function (t, i) { var b = document.createElement('button'); b.textContent = t.name; b.onclick = function () { mkTab = i; renderMaker(); }; tbox.appendChild(b); });
     }
     Array.prototype.forEach.call(tbox.children, function (b, i) { b.classList.toggle('on', i === mkTab); });
+    var ot = tbox.children[mkTab]; if (ot && tbox.scrollWidth > tbox.clientWidth) tbox.scrollLeft = ot.offsetLeft - (tbox.clientWidth - ot.offsetWidth) / 2;
     var keep = body.scrollTop;
     thWait = []; body.innerHTML = T[mkTab].build();
     body.scrollTop = body._tab === mkTab ? keep : 0; body._tab = mkTab; thRun();
@@ -4022,7 +4030,7 @@
     else { var v = draft.voice; draft = AVATAR.random(draft.sex); draft.voice = v; }
     updateDraft(); renderMaker();
   };
-  $('mkZoom').onclick = function () { var z = this.classList.toggle('on'); if (preview) preview.setZoom(z); this.textContent = z ? '🔍 全身' : '🔍 顔'; };
+  $('mkZoom').onclick = function () { var z = this.classList.toggle('on'); if (preview) preview.setZoom(z); this.querySelector('b').textContent = z ? '全身' : '顔'; };
   $('mkCheer').onclick = function () { if (preview) preview.cheer(); };
   function closeMaker() {
     $('maker').classList.add('hidden');
@@ -4044,11 +4052,19 @@
     if (OWNER_MODE) { draft.owner = true; ownerAvatar = AVATAR.fix(draft); lsSet('iz-owner-avatar', ownerAvatar); if (inside) net.update('state', { ownerAvatar: nobuLook(ownerAvatar) }); }
     else { draft.owner = false; var wasTemp = !!ME.tempAvatar; delete ME.tempAvatar; ME.avatar = AVATAR.fix(draft); saveMe(); if (wasTemp && inside) setTimeout(function () { if (window.izFirstGuide) izFirstGuide(); }, 700); }
     if (inside) net.update('members/' + ME.uid, { avatar: myAvatar(), voice: myAvatar().voice, prep: null });
-    drawFace2D($('meFace'), myAvatar());
+    drawFace($('meFace'), myAvatar());
     toast('アバターを決めました', 1400);
     closeMaker();
   };
 
+  /* 小さな顔: まず 2D の顔を出し、3D の用意ができたら お店と同じ顔に入れかえる */
+  function drawFace(cv, a) {
+    drawFace2D(cv, a); if (!a) return;
+    var key = JSON.stringify(a); cv._want = key;
+    var go = function () { if (cv._want !== key) return; var url = ''; try { url = IZ3D.portrait(OWNER_MODE ? nobuLook(a) : a, 192, { zone: 'bust' }); } catch (e) {} if (!url) return;
+      var im = new Image(); im.onload = function () { if (cv._want !== key) return; var g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height); }; im.src = url; };
+    if (window.IZ3D) setTimeout(go, 60); else window.addEventListener('iz3d-ready', function () { setTimeout(go, 300); }, { once: true });
+  }
   /* 入口に出す 小さな顔(2D) */
   function drawFace2D(cv, a) {
     var g = cv.getContext('2d'), w = cv.width;
@@ -4068,16 +4084,30 @@
   /* ---------------- お知らせ ---------------- */
   var toastT = 0, toastTill = 0, toastWait = 0;
   /* お知らせ。label と fn を渡すと、ボタン(「取り消す」など)が付く */
+  /* お知らせの場所: お店の中では 下のボタンのすぐ上(顔・名札・吹き出しに 重ならない)。おしゃべり画面は 会話の欄の上。板や ほかの画面が出ているときは それに合わせる */
+  function placeToast(el) {
+    var y = 0, shown = function (id) { return !$(id).classList.contains('hidden'); };
+    if (shown('maker') || shown('reserve')) y = 24;
+    else if (inside && !phOn && !shown('sheet') && !shown('closing') && innerHeight > innerWidth) {
+      var a = document.querySelector(talkOn ? '#chatForm' : '.bottom .acts'), r = a && a.getBoundingClientRect();
+      if (r && r.height) y = innerHeight - r.top + 8;
+    }
+    var side = inside && !phOn && !shown('sheet') && !shown('maker') && innerWidth > innerHeight && innerHeight < 520;   // 横向き: 右下の あいた所に
+    if (side) y = 12;
+    el.style.left = side ? (OWNER_MODE ? '72%' : '80%') : ''; el.style.maxWidth = side ? '36vw' : '';
+    el.style.top = y ? 'auto' : ''; el.style.bottom = y ? y + 'px' : '';
+  }
   function toast(t, ms, label, fn) {
     var el = $('toast'), hold = !label && !el.classList.contains('hidden') && el.classList.contains('has-btn') ? toastTill - Date.now() : 0;
     clearTimeout(toastWait); if (hold > 0) { toastWait = setTimeout(function () { toast(t, ms); }, hold + 60); return; }   // 「取り消す」を 押す前に 消えていた(12-29)
     toastTill = Date.now() + (ms || 2600);
-    el.textContent = t; el.classList.remove('hidden');
+    el.textContent = t; el.classList.remove('hidden'); placeToast(el);
     if (label) { var b = document.createElement('button'); b.className = 'toast-btn'; b.textContent = label; b.onclick = function (e) { e.stopPropagation(); el.classList.add('hidden'); fn(); }; el.appendChild(b); }
     el.classList.toggle('has-btn', !!label);
     clearTimeout(toastT); toastT = setTimeout(function () { el.classList.add('hidden'); }, ms || 2600);
   }
 
+  document.querySelectorAll('[data-ic]').forEach(function (e) { e.innerHTML = ICON.svg(e.getAttribute('data-ic')); });
   initEntrance();
   // 確認用(画面の自動テストから使う)
   setTimeout(batonAutoEnter, 900);   // バトンタッチで開きなおしたときは 自動で店に入る
