@@ -211,249 +211,217 @@ function woodTex(base, line, w = 512, h = 128, rep = 1) {
    ・塗りは「トゥーン」(影を3段で塗る)+ ふちに細い線
    ・顔はキャンバスに描いて、頭の前に貼る。髪は毛の束を1本ずつ形にして並べる
    ===================================================================== */
-const GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
-const TOONS = {};
-/* 肌は影をうすく・なめらかに(3段のくっきりした影だと、顔の半分が暗く見える) */
-const SKIN_GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([200, 200, 200, 255, 228, 228, 228, 255, 246, 246, 246, 255, 255, 255, 255, 255]), 4, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
-const SKIN_SET = new Set();
-function toon(color, o) {
-  const skin = typeof color === 'string' && SKIN_SET.has(color.toLowerCase());
-  const k = (skin ? 's:' : '') + color + JSON.stringify(o || {});
-  return TOONS[k] || (TOONS[k] = new THREE.MeshToonMaterial(Object.assign({ color, gradientMap: skin ? SKIN_GRAD : GRAD }, o)));
+/* 4代目の塗り(2026-12-29 ノブさん「もっと可愛く・かっこよく」): お店の明かりが どこから来ても 顔がきれいに見えるように、
+   影は いつも「見ている人の左上」からの光で付ける。店の明かりは 明るさと色だけに使い、まぶしすぎ・暗すぎにならないように ならす。ふちは ほんのり光らせる */
+const TOONS = {}, SKIN_SET = new Set();
+const FX = {   // [影の色, ふちの光, つや]
+  skin: ['0.965,0.845,0.80', '0.13,0.075,0.05', 0], cloth: ['0.66,0.60,0.70', '0.13,0.11,0.10', 0], hair: ['0.66,0.58,0.64', '0.20,0.16,0.14', 1]
+};
+function toonFX(m, kind) {
+  const [sh, rim, hair] = FX[kind];
+  m.onBeforeCompile = (p) => {
+    p.fragmentShader = p.fragmentShader
+      .replace('#include <gradientmap_pars_fragment>', 'vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) { return vec3( 1.0 ); }')
+      .replace('#include <opaque_fragment>', `
+        vec3 q = ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse ) / max( diffuseColor.rgb, vec3( 0.004 ) );
+        float ql = dot( q, vec3( 0.3, 0.5, 0.2 ) ); q = mix( vec3( ql ), q, 0.45 );
+        q = 1.16 * q / ( q + vec3( 0.3 ) );
+        vec3 nn = normalize( normal ), vv = normalize( vViewPosition );
+        float kd = dot( nn, normalize( vec3( -0.42, 0.62, 0.66 ) ) );
+        vec3 sd = mix( vec3( ${sh} ), vec3( 1.0 ), smoothstep( ${kind === 'skin' ? '-0.55, 0.45' : '-0.05, 0.3'}, kd ) );
+        float rm = pow( 1.0 - clamp( dot( nn, vv ), 0.0, 1.0 ), 2.6 );
+        outgoingLight = diffuseColor.rgb * q * sd + vec3( ${rim} ) * rm * q * ( 0.55 + 0.45 * nn.y );
+        ${hair ? '#ifdef USE_COLOR\n float hb = nn.y - 0.40 + 0.05 * sin( nn.x * 9.0 ); outgoingLight += ( exp( - hb * hb * 70.0 ) * 0.15 + exp( - hb * hb * 420.0 ) * 0.10 ) * q * ( 0.55 + 0.9 * sqrt( diffuseColor.rgb ) ) * ( 0.5 + 0.5 * smoothstep( -0.4, 0.5, kd ) );\n #endif' : ''}
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'iz4' + kind;
+  return m;
 }
-const LINE_M = new THREE.MeshBasicMaterial({ color: '#2a1810', side: THREE.BackSide });
-/* ふち線: 形を 面の向きに少し ふくらませた黒い殻(内がわだけ描く)。細かい部品でも きれいに出る */
-function outlineOf(geo, th) {
-  const g = geo.index ? geo.clone() : geo.clone();
+function toon(color, o) {
+  const kind = o && o.vertexColors ? 'hair' : typeof color === 'string' && SKIN_SET.has(color.toLowerCase()) ? 'skin' : 'cloth';
+  const k = kind + color + JSON.stringify(o ? Object.assign({}, o, o.map ? { map: o.map.uuid } : {}) : {});
+  return TOONS[k] || (TOONS[k] = toonFX(new THREE.MeshToonMaterial(Object.assign({ color }, o)), kind));
+}
+const LINE_M = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+/* ふち線: 形を 面の向きに少し ふくらませた殻(内がわだけ描く)。線の色は 真っ黒ではなく、その部品の色を こくした色(やわらかく見える) */
+function lineColor(hex) { const c = new THREE.Color(hex), h = {}; c.getHSL(h); c.setHSL(h.h, Math.min(0.6, h.s * 0.9 + 0.08), h.l * 0.34); return c; }
+function outlineOf(geo, th, col) {
+  const g = geo.clone();
   if (!g.attributes.normal) g.computeVertexNormals();
   // 角のある形(箱など)は 頂点が分かれているので、同じ場所の頂点の向きを まとめてから ふくらませる
-  const p = g.attributes.position, n = g.attributes.normal, acc = new Map();
-  for (let i = 0; i < p.count; i++) { const k = p.getX(i).toFixed(4) + ',' + p.getY(i).toFixed(4) + ',' + p.getZ(i).toFixed(4); const v = acc.get(k) || [0, 0, 0]; v[0] += n.getX(i); v[1] += n.getY(i); v[2] += n.getZ(i); acc.set(k, v); }
-  for (let i = 0; i < p.count; i++) { const k = p.getX(i).toFixed(4) + ',' + p.getY(i).toFixed(4) + ',' + p.getZ(i).toFixed(4); const v = acc.get(k); const l = Math.hypot(v[0], v[1], v[2]) || 1; p.setXYZ(i, p.getX(i) + v[0] / l * th, p.getY(i) + v[1] / l * th, p.getZ(i) + v[2] / l * th); }
+  const p = g.attributes.position, n = g.attributes.normal, acc = new Map(), key = new Array(p.count);
+  for (let i = 0; i < p.count; i++) { const k = key[i] = Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4); const v = acc.get(k) || [0, 0, 0]; v[0] += n.getX(i); v[1] += n.getY(i); v[2] += n.getZ(i); acc.set(k, v); }
+  const c = lineColor(col || '#6a4632'), C = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const v = acc.get(key[i]), l = Math.hypot(v[0], v[1], v[2]) || 1; p.setXYZ(i, p.getX(i) + v[0] / l * th, p.getY(i) + v[1] / l * th, p.getZ(i) + v[2] / l * th); C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b; }
+  g.deleteAttribute('uv'); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
   return new THREE.Mesh(g, LINE_M);
 }
 function tm(geo, color, x = 0, y = 0, z = 0, line = 0) {   // トゥーンの部品。line = ふち線の太さ(メートル。0 で なし)
   const m = new THREE.Mesh(geo, toon(color)); m.position.set(x, y, z);
-  if (line) m.add(outlineOf(geo, line));
+  if (line) m.add(outlineOf(geo, line * 0.72, color));
   return m;
 }
 function shade(hex, f) { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); }
 function lighten(hex, f) { const c = new THREE.Color(hex); c.lerp(new THREE.Color('#ffffff'), f); return '#' + c.getHexString(); }
 
-/* ---------- 顔(キャンバス 512×512 に描く) ---------- */
-const FACE_CACHE = {}, FACE_ORDER = [], FACE_MAX = 64;   // 顔の絵は 新しい順に 64枚まで とっておく(ずっと ためると スマホの絵の入れ物が いっぱいになって 3D が落ちる 11-22)
+/* ---------- 顔(キャンバスに描いて 頭の前に貼る) ----------
+   4代目: 目を大きく・まぶたの線に 太い細いを付ける・瞳に光と深み・ほっぺ・前髪の影。
+   座標: まん中 x=0、頭のまん中の高さ y=0。1rad = 270。絵の大きさは 768×664(横 ±1.1rad、縦 −0.75〜+1.15rad) */
+const FACE_W = 768, FACE_H = 664, FACE_PH = 1.1, FACE_T0 = 0.75, FACE_TH = 1.902, FACE_S = FACE_W / (2 * FACE_PH * 270);
+const FACE_CACHE = {}, FACE_ORDER = [], FACE_MAX = 40;   // 顔の絵は 新しい順に とっておく(ずっと ためると スマホの絵の入れ物が いっぱいになって 3D が落ちる 11-22)
+const EYE_Y = 40, EYE_X = 104, MOUTH_Y = 148;
+function openForehead(a) { return a.hair === 'nobu' || a.hair === 'back' || a.hair === 'buzz' || a.bangs === 'up' || a.bangs === 'center'; }
 function faceTexture(a) {
-  const key = JSON.stringify([a.sex, a.eyes, a.eyeColor, a.brows, a.mouth, a.beard, a.lip, a.cheek, a.hairColor, a.skin, a.nBeard || '', a.nBeardC || '', a.blink ? 1 : 0]);
+  const key = JSON.stringify([a.sex, a.eyes, a.eyeColor, a.brows, a.mouth, a.beard, a.lip, a.cheek, a.hairColor, a.eyeSize || 1, a.nBeard || '', a.nBeardC || '', a.blink ? 1 : 0, openForehead(a) ? 1 : 0, a.special || '']);
   if (FACE_CACHE[key]) { const i = FACE_ORDER.indexOf(key); if (i >= 0 && i < FACE_ORDER.length - 1) { FACE_ORDER.splice(i, 1); FACE_ORDER.push(key); } return FACE_CACHE[key]; }
-  const t = canvasTex(512, 512, (g) => {
-    const F = a.sex === 'f';
-    const ink = '#2a1a14', EY = 272, LX = 174, RX = 338;
-    const eyeC = AVATAR.color(AVATAR.EYE_COLOR, a.eyeColor);
-    const hairC = AVATAR.color(AVATAR.HAIR_COLOR, a.hairColor);
+  const t = canvasTex(FACE_W, FACE_H, (g) => {
+    g.setTransform(FACE_S, 0, 0, FACE_S, FACE_W / 2, FACE_T0 * 270 * FACE_S);
+    const F = a.sex === 'f', NB = a.special === 'nobu' || /^ne/.test(a.eyes || '');
+    const eyeC = AVATAR.color(AVATAR.EYE_COLOR, a.eyeColor), hairC = AVATAR.color(AVATAR.HAIR_COLOR, a.hairColor), ink = '#33191a';
+    const soft = (x, y, rx, ry, rgb, al) => { g.save(); g.translate(x, y); g.scale(rx, ry); const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${rgb},${al})`); gr.addColorStop(0.45, `rgba(${rgb},${al * 0.62})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill(); g.restore(); };
     g.lineCap = 'round'; g.lineJoin = 'round';
-    // ほっぺ
-    const ck = F ? a.cheek : (a.mouth === 'grin' ? 1 : 0);
-    if (ck) {
-      [[128, 318], [384, 318]].forEach(([x, y]) => {
-        const gr = g.createRadialGradient(x, y, 4, x, y, 40); gr.addColorStop(0, `rgba(245,120,120,${ck === 2 ? 0.55 : 0.32})`); gr.addColorStop(1, 'rgba(245,120,120,0)');
-        g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, 44, 26, 0, 0, Math.PI * 2); g.fill();
-        if (ck === 2) { g.strokeStyle = 'rgba(220,90,90,0.5)'; g.lineWidth = 3; for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x + k * 12 - 4, y + 6); g.lineTo(x + k * 12 + 4, y - 6); g.stroke(); } }
-      });
-    }
-    const NB = a.special === 'nobu' || /^ne/.test(a.eyes || '');   // 大将ノブ: ほかの人より 細かく描く(11-22 ノブさん「大将の顔だけ 作りこんで」)
-    let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;   // いつも同じ形になる でたらめ
-    if (NB) {
-      [[150, 330], [362, 330]].forEach(([x, y]) => {   // ほんのり血色(お酒の場の あたたかさ)
-        const gr = g.createRadialGradient(x, y, 4, x, y, 46); gr.addColorStop(0, 'rgba(232,120,96,0.2)'); gr.addColorStop(1, 'rgba(232,120,96,0)');
-        g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, 50, 30, 0, 0, Math.PI * 2); g.fill();
-      });
-      const bcol = a.nBeardC || '#4a4542';   // ひげの そりあと(口のまわりと あご。ごく うすく)
-      const gr2 = g.createRadialGradient(256, 392, 20, 256, 392, 120); gr2.addColorStop(0, 'rgba(70,66,64,0.05)'); gr2.addColorStop(1, 'rgba(70,66,64,0)');
-      g.fillStyle = gr2; g.beginPath(); g.ellipse(256, 392, 120, 80, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = bcol; g.globalAlpha = 0.1;
-      for (let k = 0; k < 420; k++) { const an = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()); const x = 256 + Math.cos(an) * rr * 96, y = 386 + Math.sin(an) * rr * 58; if (Math.abs(x - 256) < 34 && Math.abs(y - 366) < 12) continue; g.fillRect(x, y, 1.6, 1.6); }
-      g.globalAlpha = 1;
-      g.strokeStyle = 'rgba(150,84,64,0.2)'; g.lineWidth = 3;   // 笑いじわ(小鼻から口角へ。うすく)
-      [-1, 1].forEach((d) => { g.beginPath(); g.moveTo(256 + d * 30, 332); g.quadraticCurveTo(256 + d * 44, 350, 256 + d * 40, 370); g.stroke(); });
-    }
-    // ひげ(男性)
+    // 前髪の影(おでこ)
+    if (!openForehead(a)) { const gr = g.createLinearGradient(0, -120, 0, -18); gr.addColorStop(0, 'rgba(176,84,70,0.30)'); gr.addColorStop(1, 'rgba(176,84,70,0)'); g.fillStyle = gr; g.fillRect(-300, -205, 600, 190); }
+    // ほっぺ(男性も ほんのり)
+    const ck = a.cheek != null ? a.cheek : 0, ckA = F ? [0.12, 0.40, 0.58][ck] : [0.20, 0.36, 0.5][ck];
+    [-1, 1].forEach((d) => { soft(d * 152, 108, 52, 32, '244,104,100', ckA);
+      if (ck === 2) { g.strokeStyle = 'rgba(226,84,92,0.55)'; g.lineWidth = 3; for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(d * 152 + k * 13 - 4, 113); g.lineTo(d * 152 + k * 13 + 4, 101); g.stroke(); } } });
+    // ひげ
     const bc = shade(hairC, 0.9);
-    if (a.beard === 'stubble') {
-      g.fillStyle = 'rgba(60,45,40,0.22)'; g.beginPath(); g.moveTo(150, 340); g.quadraticCurveTo(256, 470, 362, 340); g.quadraticCurveTo(256, 400, 150, 340); g.fill();
-      g.fillStyle = 'rgba(40,30,28,0.35)'; for (let k = 0; k < 260; k++) { const tt = Math.random() * Math.PI, r = 70 + Math.random() * 40; g.fillRect(256 + Math.cos(tt) * r * 1.2, 330 + Math.sin(tt) * r * 0.75, 2, 2); }
+    if (!a.nBeard && a.beard === 'stubble') { g.fillStyle = 'rgba(48,34,34,0.46)'; for (let k = 0; k < 230; k++) { const u = (k * 0.61803) % 1, v = (k * 0.75488) % 1, t = u * 2 - 1, x = t * 178, y = 206 - 86 * Math.pow(Math.abs(t), 2.4) + (v - 0.45) * (54 - 14 * Math.abs(t)); if (Math.abs(x) < 52 && y < 172) continue; g.save(); g.translate(x, y); g.rotate(-t * 0.5); g.fillRect(-0.9, -2.4, 1.9, 4.8); g.restore(); } for (let k = 0; k < 34; k++) { const t = ((k * 0.618) % 1) * 2 - 1, y = 121 + ((k * 0.7548) % 1) * 11 + Math.abs(t) * 7; g.fillRect(t * 40, y, 1.8, 4); } }
+    if (!a.nBeard && (a.beard === 'chin' || a.beard === 'full')) {   // あごひげ・フルひげ: 毛の流れの ぎざぎざを付けた 形
+      const full = a.beard === 'full', p = full ? [[-262, 20], [-236, 88], [-176, 116], [-104, 126], [-62, 118]] : [[-58, 186], [-44, 176], [-24, 172]];
+      g.fillStyle = bc; g.beginPath(); g.moveTo(p[0][0], p[0][1]); p.forEach((q) => g.lineTo(q[0], q[1]));
+      if (full) { g.quadraticCurveTo(-50, 176, 0, 178); g.quadraticCurveTo(50, 176, 62, 118); } else { g.quadraticCurveTo(0, 166, 24, 172); }
+      p.slice().reverse().forEach((q) => g.lineTo(-q[0], q[1]));
+      const w = full ? 300 : 66, n = full ? 18 : 6; if (full) g.lineTo(300, 30);
+      for (let k = 0; k <= n; k++) { const u = k / n * 2 - 1, x = -u * w, y = full ? 306 - Math.pow(Math.abs(u), 3) * 170 : 246 - u * u * 44; g.lineTo(x + (full ? 4 : 5), y - 12); g.lineTo(x, y); }
+      g.closePath(); g.fill();
+      g.strokeStyle = lighten(bc, 0.16); g.globalAlpha = 0.5; g.lineWidth = 3; for (let k = -3; k <= 3; k++) { const x = k * (full ? 46 : 14); g.beginPath(); g.moveTo(x * 0.9, full ? 200 - Math.abs(k) * 14 : 196); g.lineTo(x * 0.8, full ? 262 - Math.abs(k) * 20 : 240); g.stroke(); } g.globalAlpha = 1;
     }
-    if (a.nBeard === 'b2' || a.nBeard === 'b3') { g.fillStyle = bc; g.beginPath(); g.ellipse(256, 404, 13, 9, 0, 0, Math.PI * 2); g.fill(); }   // 大将ノブ: 下くちびるの下の ちょびひげ
-    if (a.nBeard === 'b3') { g.fillStyle = 'rgba(28,23,20,0.75)'; g.beginPath(); g.moveTo(214, 352); g.quadraticCurveTo(256, 336, 298, 352); g.quadraticCurveTo(256, 346, 214, 352); g.fill(); }   // 大将ノブ: うすい口ひげ
-    if (a.beard === 'mustache' || a.beard === 'full') { g.fillStyle = bc; g.beginPath(); g.moveTo(206, 356); g.quadraticCurveTo(232, 336, 256, 348); g.quadraticCurveTo(280, 336, 306, 356); g.quadraticCurveTo(256, 352, 206, 356); g.fill(); }
-    // まゆ
-    const browC = shade(hairC === '#e8e2d8' ? '#9a8a7a' : hairC, 0.85);
-    g.strokeStyle = browC; g.fillStyle = browC;
-    const bw = { thick: 11, natural: 7, straight: 8, up: 8, worry: 7, soft: 6, thin: 4, nk1: 11, nk2: 9, nk3: 12, nk4: 11 }[a.brows] || 7;
-    g.lineWidth = bw;
-    [[LX, -1], [RX, 1]].forEach(([x, s]) => {
-      const by = EY - (F ? 92 : 80);
-      g.beginPath();
-      switch (a.brows) {
-        case 'up': g.moveTo(x - 30 * s, by + 8); g.quadraticCurveTo(x, by - 8, x + 32 * s, by - 10); break;
-        case 'nk1': g.moveTo(x - 34 * s, by + 10); g.lineTo(x + 8 * s, by - 6); g.quadraticCurveTo(x + 24 * s, by - 10, x + 36 * s, by - 2); break;   // 大将ノブ: きりっ(山のある まゆ)
-        case 'nk2': g.moveTo(x - 32 * s, by + 8); g.lineTo(x + 34 * s, by - 8); break;   // 大将ノブ: きりっ(まっすぐ上がる)
-        case 'nk3': g.moveTo(x - 34 * s, by + 6); g.quadraticCurveTo(x - 4 * s, by - 8, x + 36 * s, by - 6); break;   // 大将ノブ: きりっ(太く ゆるい弧)
-        case 'nk4': g.moveTo(x - 34 * s, by - 2); g.quadraticCurveTo(x, by - 12, x + 36 * s, by + 7); break;   // 大将ノブ: 太く、ほんの少し ハの字(外がわが 少し下がる。やさしく楽しそう)
-        case 'worry': g.moveTo(x - 30 * s, by - 4); g.quadraticCurveTo(x, by - 4, x + 30 * s, by + 10); break;
-        case 'straight': g.moveTo(x - 30 * s, by); g.lineTo(x + 30 * s, by - 2); break;
-        case 'soft': g.moveTo(x - 28 * s, by + 4); g.quadraticCurveTo(x, by - 10, x + 28 * s, by + 2); break;
-        default: g.moveTo(x - 32 * s, by + 4); g.quadraticCurveTo(x, by - 10, x + 32 * s, by);
-      }
-      if (!NB) { g.stroke(); return; }
-      const P = { nk1: [[-34, 10], [8, -8], [36, -2]], nk2: [[-32, 8], [1, 0], [34, -8]], nk3: [[-34, 6], [-4, -8], [36, -6]], nk4: [[-34, -2], [0, -12], [36, 7]] }[a.brows] || [[-32, 4], [0, -10], [32, 0]];
-      const pt = (t) => { const u = 1 - t; return [x + s * (u * u * P[0][0] + 2 * u * t * P[1][0] + t * t * P[2][0]), by + u * u * P[0][1] + 2 * u * t * P[1][1] + t * t * P[2][1]]; };
-      const N = 26, up = [], dn = [];
-      for (let k = 0; k <= N; k++) { const t = k / N, [px, py] = pt(t), [qx, qy] = pt(Math.min(1, t + 0.01)), [rx, ry] = pt(Math.max(0, t - 0.01)); let tx = qx - rx, ty = qy - ry; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; const w = bw * (1.35 - 0.8 * t) * (t < 0.08 ? 0.75 + t * 3 : 1); up.push([px + ty * w * 0.5, py - tx * w * 0.5 * Math.sign(s) * Math.sign(s)]); dn.push([px - ty * w * 0.5, py + tx * w * 0.5]); }
-      g.globalAlpha = 0.92; g.beginPath(); up.forEach(([px, py], k) => k ? g.lineTo(px, py) : g.moveTo(px, py)); for (let k = dn.length - 1; k >= 0; k--) g.lineTo(dn[k][0], dn[k][1]); g.closePath(); g.fill();
-      g.globalAlpha = 0.9; g.lineWidth = 2.2;   // 毛を1本ずつ(内がわは 上向き、外がわは 外へ ねる)
-      for (let k = 0; k < 40; k++) { const t = rnd(), [px, py] = pt(t), w = bw * (1.35 - 0.8 * t), o = (rnd() - 0.5) * w * 0.8; const ang = -Math.PI / 2 + s * (0.5 + t * 0.9), L = 6 + rnd() * 5;
-        g.beginPath(); g.moveTo(px, py + o + 2); g.lineTo(px + Math.cos(ang) * L, py + o + 2 + Math.sin(ang) * L * 0.7); g.stroke(); }
-      g.globalAlpha = 1;
+    if (a.nBeard === 'b2' || a.nBeard === 'b3') { g.fillStyle = a.nBeardC || bc; g.beginPath(); g.ellipse(0, MOUTH_Y + 34, 13, 7, 0, 0, Math.PI * 2); g.fill(); }
+    if (a.nBeard === 'b3' || a.beard === 'mustache' || a.beard === 'full') {
+      g.fillStyle = a.nBeard === 'b3' ? 'rgba(40,30,28,0.8)' : bc; const y = MOUTH_Y - 16;
+      [-1, 1].forEach((d) => { g.beginPath(); g.moveTo(0, y - 9); g.quadraticCurveTo(d * 28, y - 20, d * 54, y + 8); g.quadraticCurveTo(d * 26, y + 5, 0, y + 4); g.fill(); });
+    }
+    // まゆ(内がわが太く 外へ細く)
+    const pale = new THREE.Color(hairC).getHSL({}).l > 0.6;
+    g.fillStyle = shade(pale ? '#a08a74' : lighten(hairC, 0.06), 0.9); g.globalAlpha = 0.95;
+    const BR = { up: [[-33, 9], [2, -9], [36, -12]], nk1: [[-36, 10], [8, -9], [38, -3]], nk2: [[-34, 9], [1, 0], [36, -9]], nk3: [[-36, 7], [-4, -9], [38, -6]], nk4: [[-36, -1], [0, -13], [38, 8]],
+      worry: [[-30, -8], [2, -7], [32, 9]], straight: [[-33, 1], [0, -3], [34, 0]], soft: [[-28, 3], [0, -10], [30, 3]], thin: [[-32, 4], [2, -12], [35, 0]] }[a.brows] || [[-33, 4], [0, -10], [35, 1]];
+    const bw = { thick: 16, natural: F ? 8.5 : 11, straight: F ? 9 : 12, up: F ? 10 : 13, worry: F ? 8 : 10, soft: 6.5, thin: 5, nk1: 14, nk2: 12, nk3: 15, nk4: 14 }[a.brows] || 8;
+    const by = EYE_Y - (F ? 90 : NB ? 74 : 66);
+    [-1, 1].forEach((d) => {
+      const pt = (t) => { const u = 1 - t; return [d * (EYE_X + 2 + u * u * BR[0][0] + 2 * u * t * BR[1][0] + t * t * BR[2][0]), by + u * u * BR[0][1] + 2 * u * t * BR[1][1] + t * t * BR[2][1]]; }, up = [], dn = [];
+      for (let k = 0; k <= 20; k++) { const t = k / 20, p = pt(t), w = bw * 0.5 * (1.12 - 0.86 * t * t) * Math.min(1, 0.6 + t * 4); up.push([p[0], p[1] - w]); dn.push([p[0], p[1] + w]); }
+      g.beginPath(); up.concat(dn.reverse()).forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fill();
     });
+    g.globalAlpha = 1;
     // 目
-    [[LX, -1], [RX, 1]].forEach(([cx, s]) => drawEye(g, cx, EY, s, a, eyeC, ink));
+    [-1, 1].forEach((d) => drawEye(g, d * EYE_X, EYE_Y, d, a, eyeC, ink));
     // 鼻
-    if (NB) {   // 大将ノブ: 鼻すじの かげ と 小鼻(立体の鼻に なじませる)
-      const gr = g.createLinearGradient(240, 0, 272, 0); gr.addColorStop(0, 'rgba(160,90,70,0.16)'); gr.addColorStop(1, 'rgba(160,90,70,0)');
-      g.fillStyle = gr; g.beginPath(); g.moveTo(248, 262); g.lineTo(256, 262); g.lineTo(262, 322); g.lineTo(242, 322); g.closePath(); g.fill();
-      g.fillStyle = 'rgba(120,60,48,0.35)'; [-1, 1].forEach((d) => { g.beginPath(); g.ellipse(256 + d * 11, 330, 5, 3, d * 0.3, 0, Math.PI * 2); g.fill(); });
-      g.strokeStyle = 'rgba(150,80,60,0.38)'; g.lineWidth = 2.5; [-1, 1].forEach((d) => { g.beginPath(); g.arc(256 + d * 16, 326, 8, d > 0 ? -0.6 : Math.PI - 0.9, d > 0 ? 0.9 : Math.PI + 0.6); g.stroke(); });
-    } else {
-    g.strokeStyle = 'rgba(150,80,60,0.55)'; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(258, 308); g.lineTo(252, 322); g.stroke();
-    }
+    if (NB) { [-1, 1].forEach((d) => { g.strokeStyle = 'rgba(160,84,62,0.30)'; g.lineWidth = 3; g.beginPath(); g.moveTo(d * 40, 108); g.quadraticCurveTo(d * 56, 126, d * 52, 146); g.stroke(); }); }   // 大将ノブ: うすい笑いじわ
+    else { soft(0, 98, 11, 8, '200,96,80', 0.5); g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(-2, 90, 3.6, 3, 0, 0, Math.PI * 2); g.fill(); }
     // 口
-    const lip = F ? AVATAR.color(AVATAR.LIP_COLOR, a.lip) : '#b8605a';
-    const MY = 366;
-    g.strokeStyle = '#6a2a24'; g.lineWidth = 5;
+    const lip = F ? AVATAR.color(AVATAR.LIP_COLOR, a.lip) : '#b8605a', LN = '#7c2f30', M = MOUTH_Y;
+    const openM = (w, h, up) => {   // 開いた口: 上は ゆるい弧、下は 丸く。中に 歯と舌
+      const path = () => { g.beginPath(); g.moveTo(-w, M - up); g.quadraticCurveTo(0, M - up + h * 0.22, w, M - up); g.bezierCurveTo(w * 0.92, M + h * 0.75, w * 0.4, M + h, 0, M + h); g.bezierCurveTo(-w * 0.4, M + h, -w * 0.92, M + h * 0.75, -w, M - up); g.closePath(); };
+      path(); g.fillStyle = '#8c2f35'; g.fill(); g.save(); path(); g.clip();
+      g.fillStyle = '#ef7f86'; g.beginPath(); g.ellipse(0, M + h * 1.02, w * 0.72, h * 0.5, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fffdf8'; g.beginPath(); g.moveTo(-w, M - up - 4); g.lineTo(w, M - up - 4); g.lineTo(w * 0.86, M - up + h * 0.24); g.quadraticCurveTo(0, M - up + h * 0.46, -w * 0.86, M - up + h * 0.24); g.closePath(); g.fill(); g.restore();
+      path(); g.strokeStyle = LN; g.lineWidth = 3.6; g.stroke();
+    };
+    const curve = (w, dy, lw = 4.6) => { g.strokeStyle = LN; g.lineWidth = lw; g.beginPath(); g.moveTo(-w, M - dy * 0.35); g.quadraticCurveTo(0, M + dy, w, M - dy * 0.35); g.stroke(); };
     switch (a.mouth) {
-      case 'grin':
-        g.fillStyle = '#7a2a28'; g.beginPath(); g.moveTo(222, MY - 6); g.quadraticCurveTo(256, MY + 44, 290, MY - 6); g.closePath(); g.fill();
-        g.fillStyle = '#fff'; g.beginPath(); g.moveTo(226, MY - 4); g.quadraticCurveTo(256, MY + 8, 286, MY - 4); g.closePath(); g.fill();
-        g.fillStyle = '#e8707a'; g.beginPath(); g.ellipse(256, MY + 22, 16, 8, 0, 0, Math.PI * 2); g.fill(); break;
-      case 'open':
-        g.fillStyle = '#7a2a28'; g.beginPath(); g.ellipse(256, MY + 6, 14, 18, 0, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#e8707a'; g.beginPath(); g.ellipse(256, MY + 14, 9, 7, 0, 0, Math.PI * 2); g.fill(); break;
-      case 'tk_open':   // おしゃべり画面: 話している口(大きく あける。小さい カードでも 分かるように)
-        g.fillStyle = '#6a2422'; g.beginPath(); g.ellipse(256, MY + 10, 38, 34, 0, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#f2f0ea'; g.beginPath(); g.ellipse(256, MY - 14, 27, 8, 0, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#e06a74'; g.beginPath(); g.ellipse(256, MY + 30, 23, 11, 0, 0, Math.PI * 2); g.fill();
-        g.lineWidth = 5; g.beginPath(); g.ellipse(256, MY + 10, 38, 34, 0, 0, Math.PI * 2); g.stroke(); break;
-      case 'tk_laugh':   // おしゃべり画面: 大きく笑う口
-        g.fillStyle = '#6a2422'; g.beginPath(); g.moveTo(190, MY - 14); g.quadraticCurveTo(256, MY + 96, 322, MY - 14); g.closePath(); g.fill();
-        g.fillStyle = '#f6f4ee'; g.beginPath(); g.moveTo(198, MY - 12); g.quadraticCurveTo(256, MY + 14, 314, MY - 12); g.closePath(); g.fill();
-        g.fillStyle = '#e06a74'; g.beginPath(); g.ellipse(256, MY + 46, 32, 14, 0, 0, Math.PI * 2); g.fill();
-        g.lineWidth = 5.5; g.beginPath(); g.moveTo(190, MY - 14); g.quadraticCurveTo(256, MY + 96, 322, MY - 14); g.closePath(); g.stroke(); break;
-      case 'flat': g.beginPath(); g.moveTo(236, MY + 2); g.lineTo(276, MY + 2); g.stroke(); break;
-      case 'cat': g.beginPath(); g.moveTo(226, MY - 6); g.quadraticCurveTo(241, MY + 12, 256, MY - 2); g.quadraticCurveTo(271, MY + 12, 286, MY - 6); g.stroke(); break;
-      case 'soft': g.beginPath(); g.moveTo(232, MY); g.quadraticCurveTo(256, MY + 12, 280, MY); g.stroke(); break;
-      case 'nsmile': g.beginPath(); g.moveTo(226, MY - 7); g.quadraticCurveTo(256, MY + 15, 286, MY - 7); g.stroke();   // 大将ノブ: 笑顔の手前(口を閉じて 口角を上げる。楽しそう)
-        g.lineWidth = 3.5; [[-1, 226], [1, 286]].forEach(([d, x]) => { g.beginPath(); g.moveTo(x, MY - 7); g.quadraticCurveTo(x + d * 5, MY - 9, x + d * 7, MY - 14); g.stroke(); });
-        if (NB) {   // 下くちびる(ほんのり赤み と かげ)・えくぼ
-          g.fillStyle = 'rgba(196,104,92,0.32)'; g.beginPath(); g.moveTo(238, MY + 6); g.quadraticCurveTo(256, MY + 20, 274, MY + 6); g.quadraticCurveTo(256, MY + 11, 238, MY + 6); g.fill();
-          g.strokeStyle = 'rgba(120,60,50,0.28)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(244, MY + 22); g.quadraticCurveTo(256, MY + 26, 268, MY + 22); g.stroke();
-          g.strokeStyle = 'rgba(140,72,58,0.3)'; [-1, 1].forEach((d) => { g.beginPath(); g.arc(256 + d * 40, MY - 6, 5, d > 0 ? -0.4 : Math.PI - 1.2, d > 0 ? 1.2 : Math.PI + 0.4); g.stroke(); });
-        }
-        break;
-      default: g.beginPath(); g.moveTo(222, MY - 6); g.quadraticCurveTo(256, MY + 26, 290, MY - 6); g.stroke();
+      case 'grin': openM(F ? 36 : 44, F ? 32 : 32, 10); break;
+      case 'open': g.fillStyle = '#8c2f35'; g.beginPath(); g.ellipse(0, M + 3, 12, 15, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#ef7f86'; g.beginPath(); g.ellipse(0, M + 10, 8, 6, 0, 0, Math.PI * 2); g.fill(); g.strokeStyle = LN; g.lineWidth = 3; g.beginPath(); g.ellipse(0, M + 3, 12, 15, 0, 0, Math.PI * 2); g.stroke(); break;
+      case 'tk_open': openM(31, 38, 10); break;    // おしゃべり画面: 話している口
+      case 'tk_laugh': openM(50, 50, 14); break;   // おしゃべり画面: 大きく笑う口
+      case 'flat': curve(20, 2, 5); break;
+      case 'cat': g.strokeStyle = LN; g.lineWidth = 4.4; g.beginPath(); g.moveTo(-28, M - 7); g.quadraticCurveTo(-15, M + 11, 0, M - 3); g.quadraticCurveTo(15, M + 11, 28, M - 7); g.stroke(); break;
+      case 'soft': curve(24, 13, 5.2); break;
+      case 'nsmile': curve(30, 19, 5); g.lineWidth = 3.4; [-1, 1].forEach((d) => { g.beginPath(); g.moveTo(d * 30, M - 7); g.quadraticCurveTo(d * 35, M - 10, d * 37, M - 15); g.stroke(); }); break;   // 大将ノブ: 口を閉じて 口角を上げる
+      default: curve(34, 24, 5.6);
     }
-    if (F && a.mouth !== 'grin' && a.mouth !== 'open') { g.strokeStyle = lip; g.globalAlpha = 0.75; g.lineWidth = 7; g.beginPath(); g.moveTo(240, MY + 6); g.quadraticCurveTo(256, MY + 14, 272, MY + 6); g.stroke(); g.globalAlpha = 1; }
+    if (F && !/grin|open|laugh/.test(a.mouth)) { g.strokeStyle = lip; g.globalAlpha = 0.8; g.lineWidth = 5; const yy = M + (a.mouth === 'flat' ? 7 : a.mouth === 'soft' ? 11 : a.mouth === 'cat' ? 13 : 16); g.beginPath(); g.moveTo(-10, yy); g.quadraticCurveTo(0, yy + 4, 10, yy); g.stroke(); g.globalAlpha = 1; }
+    else if (!F && !/grin|open|laugh/.test(a.mouth)) soft(0, M + 24, 15, 5, '150,70,60', 0.28);
   });
+  t.anisotropy = 4;
   FACE_CACHE[key] = t; FACE_ORDER.push(key);
   while (FACE_ORDER.length > FACE_MAX) { const old = FACE_ORDER.shift(), ot = FACE_CACHE[old]; delete FACE_CACHE[old]; if (ot) ot.dispose(); }   // まだ使っている人がいても、次に描くとき 自動で 読みこみ直される
   return t;
 }
-function drawEye(g, cx, cy, s, a, eyeC, ink) {
-  const F = a.sex === 'f';
-  let w = F ? 50 : 42, h = F ? 62 : 46, tilt = 0, closed = false, lid = 1;
+/* 目。d: -1 左(画面) / +1 右。外がわ = d の向き */
+function drawEye(g, cx, cy, d, a, eyeC, ink) {
+  const F = a.sex === 'f', NB = /^ne/.test(a.eyes || '');
+  let w = F ? 49 : 45, h = F ? 60 : 43, tilt = 0, closed = false;
   switch (a.eyes) {
-    case 'big': h *= 1.12; w *= 1.06; break;
-    case 'round': h = w * 1.05; break;
-    case 'droopy': tilt = 0.18; break;
-    case 'cat': case 'sharp': tilt = -0.2; h *= 0.85; break;
-    case 'cool': w *= 1.15; h *= 0.6; tilt = -0.08; break;
-    case 'narrow': h *= 0.32; break;
+    case 'big': h *= 1.08; w *= 1.05; break;
+    case 'round': h = w * (F ? 1.18 : 1.06); break;
+    case 'droopy': tilt = 0.13; h *= 0.96; break;
+    case 'cat': tilt = -0.15; h *= 0.92; w *= 1.04; break;
+    case 'sharp': tilt = -0.15; h *= 0.78; w *= 1.06; break;
+    case 'cool': w *= 1.08; h *= 0.72; tilt = -0.07; break;
+    case 'narrow': h *= 0.42; w *= 1.04; break;
     case 'smile': closed = true; break;
-    case 'wink': if (s === 1) closed = true; break;   // 記念撮影の「ウインク」のときだけ(ふだんの顔では選べない。ノブさん 11-22)
-    case 'ai': h *= 1.16; w *= 1.08; tilt = 0.08; break;   // アイちゃん: 大きく まるい目(少したれ目)
-    case 'ne1': w *= 1.12; h *= 1.12; tilt = 0.1; break;   // 大将ノブ: やさしい大きめの目(少したれ目)
-    case 'ne2': w *= 1.18; h *= 1.0; tilt = 0.14; break;   // 大将ノブ: やさしい横長の大きめの目
-    case 'ne3': w *= 1.08; h *= 1.2; tilt = 0.06; break;   // 大将ノブ: くりっと大きい目
+    case 'wink': if (d === 1) closed = true; break;   // 記念撮影の「ウインク」のときだけ(ふだんの顔では選べない。ノブさん 11-22)
+    case 'ai': h *= 1.12; w *= 1.08; tilt = 0.06; break;   // アイちゃん
+    case 'ne1': w *= 1.06; h *= 1.0; tilt = 0.08; break;   // 大将ノブ: やさしい大きめの目(少したれ目)
+    case 'ne2': w *= 1.1; h *= 0.92; tilt = 0.11; break;
+    case 'ne3': w *= 1.04; h *= 1.08; tilt = 0.05; break;
   }
-  g.save(); g.translate(cx, cy); g.rotate(tilt * s);
-  if (a.blink) {   // まばたき(目を とじた 線。おしゃべり画面の顔写真だけ)
-    g.strokeStyle = ink; g.lineWidth = F ? 7 : 6.5;
-    g.beginPath(); g.arc(0, -w * 0.55, w * 1.0, Math.PI * 0.28, Math.PI * 0.72); g.stroke();
-    if (F) { g.lineWidth = 4; g.beginPath(); g.moveTo(w * 0.92 * s, -2); g.lineTo(w * 1.18 * s, -8); g.stroke(); }
+  const z = a.eyeSize || 1; w *= z; h *= z;
+  g.save(); g.translate(cx, cy); g.rotate(tilt * d); g.scale(d, 1);   // ここから先は x+ が いつも 外がわ
+  const wing = (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach((p, k) => (k ? (p.length === 4 ? g.quadraticCurveTo(...p) : p.length === 6 ? g.bezierCurveTo(...p) : g.lineTo(...p)) : g.moveTo(...p))); g.closePath(); g.fill(); };
+  if (a.blink || closed) {   // 閉じた目: まばたきは 下向きの弧、にこにこは 上向きの弧。どちらも まん中が太い
+    const y = a.blink ? h * 0.18 : h * 0.12, k = a.blink ? 1 : -1, H = h * (a.blink ? 0.3 : 0.52), T = F ? 9 : 8;
+    wing([[-w * 0.92, y], [0, y + k * H * 1.5 + (k > 0 ? T : -T * 0.2), w * 0.98, y - (F ? 3 : 0)], [0, y + k * H * 1.5 - (k > 0 ? T * 0.2 : -T), -w * 0.92, y]], ink);
+    if (F) { wing([[w * 0.8, y + k * 4 - 2], [w * 1.22, y - 7], [w * 0.98, y + 3]], ink); wing([[w * 0.62, y + k * 9 - 3], [w * 1.02, y + k * 12 - 8], [w * 0.78, y + k * 6 + 4]], ink); }
     g.restore(); return;
   }
-  if (closed) {   // にこにこ・(撮影の)ウインクは 弧を描く
-    g.strokeStyle = ink; g.lineWidth = F ? 8 : 7;
-    g.beginPath(); g.arc(0, 10, w * 0.95, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
-    if (F) { g.lineWidth = 4; g.beginPath(); g.moveTo(w * 0.85 * s, -6); g.lineTo(w * 1.15 * s, -14); g.stroke(); }
-    g.restore(); return;
-  }
-  // 白目
-  g.fillStyle = '#fffdf8'; g.beginPath(); g.ellipse(0, 0, w, h, 0, 0, Math.PI * 2); g.fill();
-  g.save(); g.beginPath(); g.ellipse(0, 0, w, h, 0, 0, Math.PI * 2); g.clip();
-  // 黒目(上が濃く、下が明るい)
-  const ir = Math.min(w * 0.78, h * 0.95), iy = h * 0.08;
-  const gr = g.createLinearGradient(0, iy - ir, 0, iy + ir);
-  gr.addColorStop(0, shade(eyeC, 0.45)); gr.addColorStop(0.55, eyeC); gr.addColorStop(1, lighten(eyeC, 0.45));
-  g.fillStyle = gr; g.beginPath(); g.ellipse(0, iy, ir * 0.82, ir, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = shade(eyeC, 0.3); g.beginPath(); g.ellipse(0, iy + 2, ir * 0.36, ir * 0.46, 0, 0, Math.PI * 2); g.fill();
-  if (/^ne/.test(a.eyes)) {   // 大将ノブ: 黒目のふち と すじ(深みのある目)
-    g.strokeStyle = shade(eyeC, 0.25); g.lineWidth = 2.5; g.beginPath(); g.ellipse(0, iy, ir * 0.82, ir, 0, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = 'rgba(255,230,200,0.22)'; g.lineWidth = 1.5;
-    for (let k = 0; k < 14; k++) { const an = k / 14 * Math.PI * 2; g.beginPath(); g.moveTo(Math.cos(an) * ir * 0.42, iy + Math.sin(an) * ir * 0.5); g.lineTo(Math.cos(an) * ir * 0.74, iy + Math.sin(an) * ir * 0.9); g.stroke(); }
-  }
-  // 上まぶたの影
-  g.fillStyle = 'rgba(80,40,30,0.18)'; g.fillRect(-w, -h, w * 2, h * 0.45);
+  const eye = () => { g.beginPath(); g.moveTo(-w, h * 0.12); g.bezierCurveTo(-w * 0.9, -h * 0.92, w * 0.42, -h * 1.26, w * 1.0, -h * 0.2); g.bezierCurveTo(w * 1.04, h * 0.62, w * 0.5, h * 0.98, 0, h * 0.98); g.bezierCurveTo(-w * 0.55, h * 0.98, -w * 0.98, h * 0.66, -w, h * 0.12); g.closePath(); };
+  // 白目(上は まぶたの影で 少し暗い)
+  eye(); let gr = g.createLinearGradient(0, -h, 0, h * 0.4); gr.addColorStop(0, '#d9c4c4'); gr.addColorStop(0.55, '#fffdfb'); g.fillStyle = gr; g.fill();
+  g.save(); eye(); g.clip();
+  const hs = new THREE.Color(eyeC).getHSL({}), dark = hs.l < 0.16, mid = dark ? '#5b3626' : lighten(eyeC, 0.06), low = dark ? '#b5794f' : lighten(eyeC, 0.5);
+  const rx = Math.min(w * 0.74, h * 0.9), ry = Math.max(h * 0.86, rx * 0.98), iy = h * 0.04, ix = -w * 0.03;
+  gr = g.createLinearGradient(0, iy - ry, 0, iy + ry); gr.addColorStop(0, '#24110f'); gr.addColorStop(0.34, shade(mid, 0.5)); gr.addColorStop(0.66, mid); gr.addColorStop(1, low);
+  g.fillStyle = gr; g.beginPath(); g.ellipse(ix, iy, rx, ry, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(28,12,12,0.86)'; g.beginPath(); g.ellipse(ix, iy - ry * 0.04, rx * 0.42, ry * 0.46, 0, 0, Math.PI * 2); g.fill();   // ひとみ
+  g.strokeStyle = 'rgba(40,18,18,0.72)'; g.lineWidth = 4; g.beginPath(); g.ellipse(ix, iy, rx - 1.5, ry - 1.5, 0, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(255,232,205,0.5)'; g.lineWidth = ry * 0.13; g.beginPath(); g.ellipse(ix, iy, rx * 0.66, ry * 0.7, 0, Math.PI * 0.2, Math.PI * 0.8); g.stroke();   // 下に たまる光
+  gr = g.createLinearGradient(0, -h, 0, -h * 0.1); gr.addColorStop(0, 'rgba(50,18,22,0.6)'); gr.addColorStop(1, 'rgba(50,18,22,0)'); g.fillStyle = gr; g.fillRect(-w * 1.1, -h * 1.1, w * 2.2, h);
   g.restore();
-  // ひかり
-  g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(-ir * 0.3 * s * -1 - ir * 0.15, iy - ir * 0.42, ir * 0.26, ir * 0.3, 0, 0, Math.PI * 2); g.fill();
-  g.beginPath(); g.arc(ir * 0.3, iy + ir * 0.4, ir * 0.12, 0, Math.PI * 2); g.fill();
-  if (a.eyes === 'ai') {   // アイちゃん: きらっとした ひし形の光
-    const kx = ir * 0.42, ky = iy - ir * 0.05, kr = ir * 0.2; g.fillStyle = '#ffffff';
-    g.beginPath(); g.moveTo(kx, ky - kr); g.lineTo(kx + kr * 0.35, ky); g.lineTo(kx, ky + kr); g.lineTo(kx - kr * 0.35, ky); g.closePath(); g.fill();
-  }
-  // 上まぶたの線(太く)と まつげ
-  g.strokeStyle = ink; g.lineWidth = F ? 9 : 7;
-  g.beginPath(); g.ellipse(0, 0, w * 1.02, h * 1.02, 0, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
-  if (F) {
-    g.lineWidth = 5;
-    for (let k = 0; k < 3; k++) { const ang = (s > 0 ? Math.PI * 1.88 : Math.PI * 1.12) + (s > 0 ? -1 : 1) * k * 0.12; const x0 = Math.cos(ang) * w, y0 = Math.sin(ang) * h; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + 14 * s * (1 - k * 0.2), y0 - 10 + k * 3); g.stroke(); }
-  }
-  if (/^ne/.test(a.eyes)) {   // 大将ノブ: 二重の線・目じりを少し下げる・目じりの笑いじわ(やさしく楽しそう)
-    g.strokeStyle = 'rgba(70,36,28,0.45)'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(0, -4, w * 1.0, h * 1.12, 0, Math.PI * 1.18, Math.PI * 1.85); g.stroke();
-    g.strokeStyle = ink; g.lineWidth = 6; g.beginPath(); g.moveTo(Math.cos(Math.PI * (s > 0 ? 1.92 : 1.08)) * w * 1.02, Math.sin(Math.PI * 1.92) * h * 1.02); g.quadraticCurveTo(w * 1.1 * s, -h * 0.1, w * 1.12 * s, h * 0.12); g.stroke();
-    g.strokeStyle = 'rgba(150,84,64,0.32)'; g.lineWidth = 2.2;
-    for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(w * (1.22 + k * 0.05) * s, h * (0.05 + k * 0.32)); g.lineTo(w * (1.42 + k * 0.04) * s, h * (-0.1 + k * 0.45)); g.stroke(); }
-    g.strokeStyle = 'rgba(180,110,90,0.3)'; g.lineWidth = 3; g.beginPath(); g.ellipse(0, h * 0.25, w * 0.75, h * 0.95, 0, Math.PI * 0.28, Math.PI * 0.72); g.stroke();   // ふっくらした 下まぶた(笑ったときの ふくらみ)
-  }
-  // 下まぶた(うすく)
-  g.strokeStyle = 'rgba(60,30,24,0.5)'; g.lineWidth = 3;
-  g.beginPath(); g.ellipse(0, 0, w * 0.9, h * 1.0, 0, Math.PI * 0.25, Math.PI * 0.75); g.stroke();
+  // 光(両目とも 画面の左上)
+  const L = -d; g.fillStyle = '#ffffff';
+  g.beginPath(); g.ellipse(ix + L * rx * 0.36, iy - ry * 0.4, rx * 0.27, ry * 0.25, L * 0.35, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(ix - L * rx * 0.36, iy + ry * 0.36, rx * 0.12, ry * 0.11, 0, 0, Math.PI * 2); g.fill();
+  if (a.eyes === 'ai' || a.eyes === 'big') { const kx = ix - L * rx * 0.34, ky = iy - ry * 0.3, r = rx * 0.17; g.beginPath(); g.moveTo(kx, ky - r * 1.3); g.quadraticCurveTo(kx, ky, kx + r, ky); g.quadraticCurveTo(kx, ky, kx, ky + r * 1.3); g.quadraticCurveTo(kx, ky, kx - r, ky); g.quadraticCurveTo(kx, ky, kx, ky - r * 1.3); g.fill(); }
+  // 上まぶた(内がわ細く、外へ太く、目じりは はね上げる)
+  const T = F ? 13 : 9.5, ex = F ? w * 1.2 : w * 1.1, ey = F ? -h * 0.36 : -h * 0.2;
+  wing([[-w * 1.03, h * 0.16], [-w * 0.94, -h * 0.98 - T * 0.2, w * 0.42, -h * 1.3 - T, w * 1.04, -h * 0.34 - T * 0.4], [ex, ey], [w * 0.98, -h * 0.06], [w * 0.4, -h * 1.2 + T * 0.35, -w * 0.88, -h * 0.86 + T * 0.35, -w * 1.03, h * 0.16]], ink);
+  if (F) { wing([[w * 0.72, -h * 0.74], [w * 1.2, -h * 0.82], [w * 0.95, -h * 0.5]], ink); wing([[w * 0.98, -h * 0.02], [w * 1.2, h * 0.02], [w * 0.96, h * 0.16]], ink); }
+  // 二重
+  g.strokeStyle = 'rgba(130,62,58,0.55)'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-w * 0.72, -h * 0.84 - T * 0.5); g.quadraticCurveTo(w * 0.1, -h * 1.24 - T * 0.9, w * 0.86, -h * 0.8 - T * 0.7); g.stroke();
+  // 下まぶた(外がわだけ)
+  g.strokeStyle = 'rgba(92,42,40,0.6)'; g.lineWidth = 3; g.beginPath(); g.moveTo(w * 0.92, h * 0.38); g.quadraticCurveTo(w * 0.68, h * 0.98, w * 0.04, h * 1.01); g.stroke();
+  if (NB) { g.strokeStyle = 'rgba(160,88,66,0.36)'; g.lineWidth = 2.6; [0, 1].forEach((k) => { g.beginPath(); g.moveTo(w * 1.26, h * (0.02 + k * 0.3)); g.lineTo(w * 1.46, h * (-0.1 + k * 0.44)); g.stroke(); }); }   // 大将ノブ: 目じりの笑いじわ
   g.restore();
 }
 
 /* ---------- 頭の形(ただの丸ではなく、上が広く あごに向かって細いアニメの頭) ---------- */
-function headDeform(face) {
-  const a = { round: 0.12, egg: 0.21, sharp: 0.29, square: 0.08, long: 0.2, tall: 0.22 }[face] ?? 0.18;
-  const sq = face === 'square', lg = face === 'long', tl = face === 'tall';   // tall: たまご型を 縦に のばした形(大将ノブ。11-22 ノブさん「もう少し 長細く 縦に」)   // long: 面長(大将ノブ専用。11-21 ノブさん)
+const HEAD_Y = 0.652;   // 頭のまん中の高さ(首は 少しだけ見える)
+const HEAD_T = { round: [0, 0.93, 1.02], egg: [0.075, 0.97, 1.0], sharp: [0.15, 1.0, 0.985], square: [-0.05, 0.95, 1.0], long: [0.1, 1.12, 0.95], tall: [0.085, 1.09, 0.955] };   // [あごの細さ, 下半分の長さ, はば]
+function headDeform(face, f = true) {
+  let [a, ly, w] = HEAD_T[face] || HEAD_T.egg; const sq = face === 'square'; if (!f) { a += 0.035; ly += 0.035; w -= 0.012; }   // 男性は あごを 少し長く・すっきり
   return (x, y, z, R) => {
     const ny = y / R;
     if (ny < 0) {
-      const t = Math.min(1, -ny);
-      x *= (1 - a * Math.pow(t, 1.5)) * (sq ? 1 + 0.05 * t : 1);
-      z *= z > 0 ? 1 - 0.06 * t : 1 - 0.22 * t;
-      y *= 1 + (sq ? 0.02 : lg ? 0.3 : tl ? 0.32 : 0.1) * t; if (lg) x *= 0.92; if (tl) x *= 0.92;   // 11-22 ノブさん「もう少し面長に」で 0.16→0.3・はば 0.96→0.92
-    } else { x *= (1 + 0.035 * ny) * (lg ? 0.94 : tl ? 0.94 : 1); y *= lg ? 1.05 : tl ? 1.07 : 1.02; z *= 1 + 0.02 * ny; }
+      const t = Math.min(1, -ny), ck = Math.sin(Math.min(1, t / 0.72) * Math.PI);
+      x *= w * (1 + 0.045 * ck) * (1 - a * Math.pow(t, 2)) * (sq ? 1 + 0.07 * t : 1);   // ほほは ふっくら、あごは 小さく
+      z *= z > 0 ? (0.965 + 0.03 * ck) * (1 - a * 0.25 * t) : 1 - 0.2 * t;
+      y *= ly;
+    } else { x *= w * (1 + 0.03 * ny); y *= 1.0; z *= z > 0 ? 0.965 + 0.05 * ny : 1 + 0.02 * ny; }
     return [x, y, z];
   };
 }
@@ -485,14 +453,14 @@ function hairShell(D, R, o) {
 function strandGeo(pts, w0, flat = 0.4, blunt = 0, wave = 0) {
   const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.35);
   // 段の数は束の長さに合わせる(短い前髪は6段、長い髪は14段まで)。前は全部14段だった(2026-11-19 軽くした)
-  const S = window.__strandFull ? 14 : Math.max(6, Math.min(14, Math.ceil(curve.getLength() / 0.022))), A = 6, pos = [], idx = [];
+  const S = window.__strandFull ? 14 : Math.max(6, Math.min(11, Math.ceil(curve.getLength() / 0.028))), A = 5, pos = [], idx = [];
   const P = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
   for (let i = 0; i <= S; i++) {
     const t = i / S;
     curve.getPointAt(t, P); curve.getTangentAt(t, T);
     C.set(0, Math.min(P.y, 0), 0); N.copy(P).sub(C).normalize(); N.addScaledVector(T, -N.dot(T)).normalize();
     B.crossVectors(T, N).normalize();
-    let w = w0 * (t < 0.12 ? 0.8 + t / 0.12 * 0.2 : 1 - Math.pow((t - 0.12) / 0.88, 1.7) * (1 - blunt));
+    let w = w0 * (t < 0.18 ? 0.42 + 0.58 * Math.sin(t / 0.18 * Math.PI / 2) : 1 - Math.pow((t - 0.18) / 0.82, 2.7) * (1 - blunt * 0.8));
     w = Math.max(w, w0 * 0.03);
     const wv = wave ? Math.sin(t * Math.PI * 3) * wave : 0;
     for (let k = 0; k < A; k++) {
@@ -556,13 +524,13 @@ function strandPath(D, R, s) {
 }
 /* 髪の「天使の輪」(つやの帯)と、内がわの影を 頂点の色で入れる */
 function hairTint(geo, R) {
-  const p = geo.attributes.position, c = new Float32Array(p.count * 3);
+  const p = geo.attributes.position, c = new Float32Array(p.count * 3), sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), ph = Math.atan2(x, z);
-    const band = y / R - (0.5 + 0.035 * Math.sin(ph * 14));   // ぎざぎざの帯
-    let k = 1;
-    if (Math.abs(band) < 0.055 && z > -0.55 * R) k = 1.42 - Math.abs(band) * 4;
-    if (y < -0.2 * R) k *= Math.max(0.72, 1 + (y / R + 0.2) * 0.22);   // 下のほうは 少し暗く
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), ph = Math.atan2(x, z), r = Math.hypot(x, z) / R;
+    // (つやは toonFX の 髪用の塗りで 付ける)
+    // + 0.03 * Math.sin(ph * 11) + 0.02 * Math.sin(ph * 23 + 1)));
+    let k = 0.94 + 0.08 * sm((y / R + 0.2) / 1.1);
+    if (y < 0) k *= Math.max(0.74, 1 + (y / R) * 0.16);   // 下のほうは 少し暗く
     c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
@@ -600,7 +568,7 @@ function buildHair(head, a, R, D) {
       case 'nagashi': row(9, -0.95, 0.8, (ph, t, k) => st({ th: 0.32, ph, len: endLen(0.32, 1.3 + t * 0.25), leave: 3, sweep: 0.55 }, 0.034, 0.38)); break;
       case 'center': [-1, 1].forEach((sg) => row(4, 0.12, 0.9, (ph, t, k) => st({ th: 0.3, ph: sg * ph, len: endLen(0.3, 1.38 + t * 0.12), leave: 3, sweep: sg * 0.6, puff: 0.05 }, 0.036, 0.38))); break;
       case 'long': row(9, -0.9, 0.9, (ph, t, k) => st({ th: 0.35, ph, len: endLen(0.35, 1.6 + jit(k, 0.05)), leave: 3, sweep: 0.15 }, 0.032, 0.38)); break;
-      case 'up': row(8, -0.75, 0.75, (ph, t, k) => st({ th: 0.95, ph, len: R * 0.95, up: true, rise: 0.35 + jit(k, 0.1), sweep: (t - 0.5) * 0.4 }, 0.05, 0.35)); break;   // かき上げ(アップバング)
+      case 'up': row(8, -0.75, 0.75, (ph, t, k) => st({ th: 0.95, ph, len: R * 0.95, up: true, rise: 0.17 + jit(k, 0.05), sweep: 0.25 + (t - 0.5) * 0.4 }, 0.062, 0.35)); break;   // かき上げ(アップバング)
       case 'short': row(8, -0.8, 0.8, (ph, t, k) => st({ th: 0.4, ph, len: endLen(0.4, 1.12 + jit(k, 0.06)), leave: 3, sweep: 0.2 }, 0.04, 0.4)); break;
       case 'sideswept': row(8, -0.9, 0.7, (ph, t, k) => st({ th: 0.3, ph, len: endLen(0.3, 1.25 + t * 0.2), leave: 3, sweep: 0.75, puff: 0.06 }, 0.042, 0.38)); break;
       default: row(9, -0.85, 0.85, (ph, t, k) => st({ th: 0.4, ph, len: endLen(0.4, 1.3 + jit(k, 0.08)), leave: 3, sweep: 0.05 * Math.sin(k), wave: a.hair === 'perm' ? 0.01 : 0, curl: a.hair === 'perm' ? 0.15 : 0 }, 0.036, 0.4)); // down: 下ろす(ぎざぎざ)
@@ -622,22 +590,22 @@ function buildHair(head, a, R, D) {
 
   /* ---- 女性用の部品 ---- */
   // 横: 顔の横〜耳の後ろ。endY まで たらす
-  const fSides = (endY, n = 4, curl = -0.3, w = 0.048, wave = 0, from = 1.2, to = 1.95) => [-1, 1].forEach((sg) => row(n, from, to, (ph, t, k) => st({ th: 0.62 + t * 0.12, ph: sg * ph, endY: endY + jit(k, 0.06), curl, flare: 0.07, wave, leave: 1.45 }, w)));
+  const fSides = (endY, n = 3, curl = -0.3, w = 0.062, wave = 0, from = 1.2, to = 1.95) => [-1, 1].forEach((sg) => row(n, from, to, (ph, t, k) => st({ th: 0.62 + t * 0.12, ph: sg * ph, endY: endY + jit(k, 0.06), curl, flare: 0.07, wave, leave: 1.45 }, w)));
   // 後ろ: 2段(内がわの短い段と、外がわの長い段)
-  const fBacks = (endY, n = 11, curl = -0.3, w = 0.058, wave = 0, spread = 2.5) => {
+  const fBacks = (endY, n = 9, curl = -0.3, w = 0.074, wave = 0, spread = 2.5) => {
     row(n, Math.PI - spread / 2, Math.PI + spread / 2, (ph, t, k) => st({ th: 0.5 + Math.abs(t - 0.5) * 0.35, ph, endY: endY + jit(k, 0.07), curl, flare: 0.09, wave, leave: 1.5 }, w));
     row(n - 2, Math.PI - spread / 2.3, Math.PI + spread / 2.3, (ph, t, k) => st({ th: 0.22, ph, endY: endY + 0.12 + jit(k + 5, 0.05), curl: curl * 0.8, flare: 0.13, lift: 0.025, wave, leave: 1.45 }, w * 1.08));
   };
   // 顔まわり(触角): 顔の横に そう 長めの毛。あると顔が小さく かわいく見える
-  const frame = (endY = -0.95, w = 0.032, curl = -0.15, wave = 0) => [-1, 1].forEach((sg) => { [0.98, 1.12].forEach((ph, k) => st({ th: 0.5 + k * 0.08, ph: sg * ph, endY: endY + k * 0.12, curl, flare: -0.05, sweep: -sg * 0.05, wave, leave: 1.35, inward: 1 }, w - k * 0.004)); });
+  const frame = (endY = -0.95, w = 0.032, curl = -0.15, wave = 0) => [-1, 1].forEach((sg) => { [0.98, 1.12].forEach((ph, k) => st({ th: 0.5 + k * 0.08, ph: sg * ph, endY: endY + k * 0.12, curl, flare: 0.02, sweep: 0, wave, leave: 1.42, inward: 0.3 }, w * 1.15 - k * 0.004)); });
   // てっぺん: つむじ(後ろの上)から 流れる毛
   const crown = (n = 14, len = 1.0) => { if (HAT) return; for (let k = 0; k < n; k++) { const ph = Math.PI + (k / n - 0.5) * Math.PI * 1.9; st({ th: 0.24, ph, endY: null, len: R * len, leave: 3, lift: -0.012, sweep: 0 }, 0.06, 0.28); } };
   // 結び目へ 引っぱられる毛(ポニーテール・ツインテール・おだんご): 生えぎわから 結び目まで 頭の表面を通る
-  const pull = (tieTh, tiePh, n = 16, w = 0.05) => {
+  const pull = (tieTh, tiePh, n = 16, w = 0.05, back = -2) => {
     const T = sp(D, R, tieTh, tiePh, 1).normalize();
     for (let k = 0; k < n; k++) {
       const ph = (k / n) * Math.PI * 2;
-      const a = Math.cos(ph); const th0 = a >= 0 ? 0.85 + (1 - a) * 0.5 : 1.35 + (-a) * 0.75;   // 生えぎわ
+      const a = Math.cos(ph); if (a < back || (back > -1 && Math.sin(ph) * tiePh < 0)) continue; const th0 = a >= 0 ? 0.85 + (1 - a) * 0.5 : 1.35 + (-a) * 0.75;   // 生えぎわ
       const S = sp(D, R, th0, ph, 1).normalize();
       if (S.angleTo(T) < 0.35) continue;
       const pts = [];
@@ -676,15 +644,15 @@ function buildHair(head, a, R, D) {
   };
 
   if (F) switch (a.hair) {
-    case 'bob':      shell({ f: 0.85, s: 1.9, b: 2.35, vol: 0.08 }); crown(); frame(-0.85); fSides(-0.95, 4, -0.4); fBacks(-0.95, 11, -0.4); break;
-    case 'shortbob': shell({ f: 0.85, s: 1.85, b: 2.25, vol: 0.08 }); crown(); frame(-0.6); fSides(-0.62, 4, -0.35); fBacks(-0.62, 11, -0.35); break;
+    case 'bob':      shell({ f: 0.85, s: 1.9, b: 2.35, vol: 0.08 }); crown(); frame(-0.85); fSides(-0.95, 3, -0.4); fBacks(-0.95, 9, -0.4); break;
+    case 'shortbob': shell({ f: 0.85, s: 1.85, b: 2.25, vol: 0.08 }); crown(); frame(-0.6); fSides(-0.62, 3, -0.35); fBacks(-0.62, 9, -0.35); break;
     case 'short':    shell({ f: 0.9, s: 1.75, b: 2.25, vol: 0.07, part: 0.5 }); crown(13, 0.95); frame(-0.4, 0.028, -0.05); fSides(-0.35, 3, -0.15, 0.04, 0, 1.25, 1.8); fBacks(-0.6, 11, -0.2, 0.052, 0, 2.4); break;
-    case 'long':     shell({ f: 0.85, s: 1.9, b: 2.35, vol: 0.07 }); crown(); frame(-1.5); fSides(-2.3, 4, -0.2); fBacks(-2.6, 12, -0.15); break;
-    case 'wave':     shell({ f: 0.85, s: 1.9, b: 2.35, vol: 0.1 }); crown(); frame(-1.4, 0.034, 0.15, 0.01); fSides(-2.2, 4, 0.25, 0.052, 0.014); fBacks(-2.45, 12, 0.3, 0.062, 0.016); break;
+    case 'long':     shell({ f: 0.85, s: 1.9, b: 2.35, vol: 0.07 }); crown(); frame(-1.5); fSides(-2.3, 3, -0.2); fBacks(-2.6, 9, -0.15); break;
+    case 'wave':     shell({ f: 0.85, s: 1.9, b: 2.35, vol: 0.1 }); crown(); frame(-1.4, 0.034, 0.15, 0.01); fSides(-2.1, 3, 0.3, 0.064, 0.016); fBacks(-2.35, 9, 0.35, 0.078, 0.02); break;
     case 'ponytail': shell({ f: 0.92, s: 1.65, b: 2.0, vol: 0.05, crown: 0 }); pull(0.95, Math.PI, 18); frame(-0.7, 0.028); roundTail(0, R * 0.6, -R * 1.02, R * 2.1, 0, 12, 0.032, 0, 0.16); break;
-    case 'twin':     shell({ f: 0.9, s: 1.72, b: 2.05, vol: 0.06, part: Math.PI }); pull(1.0, Math.PI * 0.72, 9, 0.042); pull(1.0, -Math.PI * 0.72, 9, 0.042); frame(-0.75, 0.028); [-1, 1].forEach((sg) => roundTail(sg * R * 0.82, R * 0.42, -R * 0.5, R * 1.9, sg, 10, 0.03, 0, 0.11)); break;
+    case 'twin':     shell({ f: 0.9, s: 1.72, b: 2.05, vol: 0.06, part: Math.PI }); pull(1.0, Math.PI * 0.62, 7, 0.05, 0.25); pull(1.0, -Math.PI * 0.62, 7, 0.05, 0.25); frame(-0.75, 0.028); [-1, 1].forEach((sg) => roundTail(sg * R * 0.82, R * 0.42, -R * 0.5, R * 1.9, sg, 10, 0.03, 0, 0.11)); break;
     case 'bun':      shell({ f: 0.92, s: 1.65, b: 2.0, vol: 0.05 }); pull(0.4, Math.PI, 18); frame(-0.7, 0.026); bun(0, R * 1.02, -R * 0.38, R * 0.42); break;
-    case 'halfup':   shell({ f: 0.85, s: 1.9, b: 2.35, vol: 0.07 }); crown(); frame(-1.3); fSides(-2.0, 4, -0.2); fBacks(-2.3, 12, -0.15); roundTail(0, R * 0.5, -R * 1.05, R * 0.75, 0, 7, 0.026, 0, 0.08); break;
+    case 'halfup':   shell({ f: 0.85, s: 1.9, b: 2.35, vol: 0.07 }); crown(); frame(-1.3); fSides(-2.0, 3, -0.2); fBacks(-2.3, 9, -0.15); roundTail(0, R * 0.5, -R * 1.05, R * 0.75, 0, 7, 0.026, 0, 0.08); break;
     case 'side':     shell({ f: 0.88, s: 1.75, b: 2.05, vol: 0.07, part: -0.6 }); crown(); frame(-0.6, 0.028, -0.05);
       for (let k = 0; k < 8; k++) st({ th: 0.6 + k * 0.07, ph: 1.35 + k * 0.13, endY: -2.1 + jit(k, 0.1), curl: -0.2, flare: -0.02, fwd: 0.22, wave: 0.008, leave: 1.4 }, 0.055);
       roundTail(R * 0.95, -R * 0.35, R * 0.15, R * 0.01, 0, 1, 0.01); break;
@@ -705,8 +673,8 @@ function buildHair(head, a, R, D) {
     };
     switch (a.hair) {
       case 'short':    shell({ f: 0.92, s: 1.62, b: 1.95, vol: 0.075, part: -0.5 }); crown(13, 0.9); fSides(-0.12, 3, -0.15, 0.042, 0, 1.3, 1.9); fBacks(-0.42, 10, -0.12, 0.05, 0, 2.3); break;
-      case 'twoblock': { const sd = add(hairShell(D, R, { f: 0.95, s: 1.78, b: 2.05, vol: 0, crown: 0 }), mixC(hc, skinC, 0.22), 0); sd.scale.setScalar(1.0); }   // 刈り上げた横と後ろ
-        shell({ f: 0.88, s: 1.12, b: 1.25, vol: 0.13 }); crown(15, 1.12); break;
+      case 'twoblock': { const sd = add(hairShell(D, R, { f: 0.8, s: 1.6, b: 1.98, vol: 0, crown: 0 }), mixC(hc, skinC, 0.16), 0); sd.scale.setScalar(1.0); }   // 刈り上げた横と後ろ
+        shell({ f: 0.88, s: 1.2, b: 1.42, vol: 0.12 }); crown(15, 1.12); break;
       case 'mash':     shell({ f: 0.78, s: 1.85, b: 2.15, vol: 0.13 }); crown(15, 1.0); fSides(-0.3, 4, -0.45, 0.05, 0, 1.25, 1.95); fBacks(-0.55, 11, -0.4, 0.056); break;
       case 'medium':   shell({ f: 0.85, s: 1.85, b: 2.2, vol: 0.09, part: -0.4 }); crown(); frame(-0.7, 0.03, -0.1); fSides(-0.75, 4, -0.2, 0.046); fBacks(-0.85, 11, -0.15, 0.054); break;
       case 'wolf':     shell({ f: 0.88, s: 1.75, b: 2.2, vol: 0.1, crown: 0.05 }); crown(13, 0.95); fSides(-0.35, 3, 0.28, 0.045, 0, 1.25, 1.85); fBacks(-1.3, 10, 0.4, 0.05); break;
@@ -744,7 +712,8 @@ function buildHair(head, a, R, D) {
 /* ---------- 体と服 ---------- */
 function torsoGeo(f) {
   const pts = TORSO_PTS[f ? 'f' : 'm'].map(([x, y]) => new THREE.Vector2(x, y));
-  const g = new THREE.LatheGeometry(pts, 28);
+  const fine = []; for (let i = 0; i < pts.length - 1; i++) { const n = Math.max(1, Math.round(pts[i].distanceTo(pts[i + 1]) / 0.018)); for (let k = 0; k < n; k++) fine.push(pts[i].clone().lerp(pts[i + 1], k / n)); } fine.push(pts[pts.length - 1]);
+  const g = new THREE.LatheGeometry(fine, 32);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i) * 0.7;
@@ -757,7 +726,7 @@ function torsoGeo(f) {
 function shapeGeo(pts, depth = 0.005, bevel = 0.0015) {
   const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]); s.closePath();
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 });
-  g.translate(0, 0, -depth / 2); return tessellate(g.index ? g.toNonIndexed() : g, window.__tessLen || 0.03);   // 3cm ごとに切る(前は1.4cm。前掛け1枚で2万三角になっていた。2026-11-19 軽くした)
+  g.translate(0, 0, -depth / 2); return tessellate(g.index ? g.toNonIndexed() : g, window.__tessLen || 0.022);   // 3cm ごとに切る(前は1.4cm。前掛け1枚で2万三角になっていた。2026-11-19 軽くした)
 }
 /* 長い三角形を こまかく分ける(曲げたとき 板の中が沈まないように) */
 function tessellate(geo, maxLen) {
@@ -790,7 +759,7 @@ function chestZ(f, y, x = 0) {   // 胴の前の面の z(lathe の形 × 0.7 + �
 }
 function onChest(geo, f, x0, y0, lift = 0.004) {
   const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + x0, y = p.getY(i) + y0; p.setXYZ(i, x, y, p.getZ(i) + chestZ(f, y, x) + lift); }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + x0, y = p.getY(i) + y0; p.setXYZ(i, x, y, p.getZ(i) + chestZ(f, y, x) + lift + 0.0018); }
   geo.computeVertexNormals(); return geo;
 }
 const TOP_DEF = {
@@ -980,6 +949,11 @@ function buildTop(body, a, f, cc) {
   return TOP_DEF[a.top] && TOP_DEF[a.top].skirt ? 'skirt' : '';
 }
 
+/* 腕や足の形: [太さ, 高さ] を上から並べて 丸く つなぐ */
+function limbLine(m, th, yTop) {   // 上の丸み(体や上腕に うまる所)を のぞいて ふち線を付ける
+  const o = outlineOf(m.geometry, th * 0.72, '#' + m.material.color.getHexString()), g = o.geometry, p = g.attributes.position, idx = g.index, k = []; for (let i = 0; i < idx.count; i += 3) if (Math.max(p.getY(idx.getX(i)), p.getY(idx.getX(i + 1)), p.getY(idx.getX(i + 2))) < yTop) k.push(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)); g.setIndex(k); m.add(o); return m;
+}
+function limbGeo(p, seg = 14) { const g = new THREE.LatheGeometry(new THREE.SplineCurve(p.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(11).map((v) => new THREE.Vector2(Math.max(0, v.x), v.y)).reverse(), seg); return g; }
 /* 同じ色(同じ材料)の部品を、動く単位(体・頭・左右の腕)ごとに 1つにまとめる。見た目は同じで、描く回数が 1/10 ほどになる */
 function bakeAvatar(root, pivots, skip) {
   root.updateMatrixWorld(true);
@@ -1000,22 +974,27 @@ function bakeAvatar(root, pivots, skip) {
     inv.copy(pv.matrixWorld).invert();
     byMat.forEach((list, m) => {
       if (list.length < 2) return;
-      const useColor = !!m.vertexColors, P = [], NN = [], C = [];
+      const useColor = !!m.vertexColors; let nv = 0, ni = 0;
+      list.forEach((o) => { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; });
+      const P = new Float32Array(nv * 3), NN = new Float32Array(nv * 3), C = useColor ? new Float32Array(nv * 3).fill(1) : null, I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let vo = 0, io = 0;
       list.forEach((o) => {
-        let g = o.geometry; if (g.index) g = g.toNonIndexed();
-        if (!g.attributes.normal) g.computeVertexNormals();
+        const g = o.geometry; if (!g.attributes.normal) g.computeVertexNormals();
         M.multiplyMatrices(inv, o.matrixWorld); N.getNormalMatrix(M);
-        const pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color;
+        const pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color, flip = M.determinant() < 0;
         for (let i = 0; i < pa.count; i++) {
-          v.fromBufferAttribute(pa, i).applyMatrix4(M); P.push(v.x, v.y, v.z);
-          v.fromBufferAttribute(na, i).applyMatrix3(N).normalize(); NN.push(v.x, v.y, v.z);
-          if (useColor) { if (ca) C.push(ca.getX(i), ca.getY(i), ca.getZ(i)); else C.push(1, 1, 1); }
+          v.fromBufferAttribute(pa, i).applyMatrix4(M).toArray(P, (vo + i) * 3);
+          v.fromBufferAttribute(na, i).applyMatrix3(N).normalize().toArray(NN, (vo + i) * 3);
+          if (C && ca) { C[(vo + i) * 3] = ca.getX(i); C[(vo + i) * 3 + 1] = ca.getY(i); C[(vo + i) * 3 + 2] = ca.getZ(i); }
         }
+        const cnt = g.index ? g.index.count : pa.count, at = (k) => vo + (g.index ? g.index.getX(k) : k);
+        for (let k = 0; k < cnt; k += 3) { I[io++] = at(k); I[io++] = at(k + (flip ? 2 : 1)); I[io++] = at(k + (flip ? 1 : 2)); }
+        vo += pa.count;
       });
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(NN, 3));
-      if (useColor) geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+      geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(NN, 3));
+      if (C) geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
+      geo.setIndex(new THREE.BufferAttribute(I, 1));
       const merged = new THREE.Mesh(geo, m);
       list.forEach((o) => { o.parent.remove(o); });
       pv.add(merged);
@@ -1051,8 +1030,8 @@ function buildAvatar(raw, opt = {}) {
   const cc = def.color || AVATAR.color(AVATAR.CLOTH_COLOR, a.topColor);
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
-  const R = f ? 0.185 : 0.19;
-  const LN = 0.004;   // ふち線の太さ
+  const R = f ? 0.208 : 0.205;   // 頭は 少し大きめ(可愛く見える つり合い 12-29)
+  const LN = 0.0042;   // ふち線の太さ
 
   // 胴(服)
   const torsoMat = def.tex ? toon(cc, { map: fabricTex(def.tex) }) : toon(cc);
@@ -1070,21 +1049,23 @@ function buildAvatar(raw, opt = {}) {
     bk.position.y = 0.25; body.add(bk);
   }
   // 首・肩
-  body.add(tm(new THREE.CylinderGeometry(0.032, 0.038, 0.09, 14), skinC, 0, 0.465, 0, LN));
-  [-1, 1].forEach((s) => { const sh = tm(new THREE.SphereGeometry(f ? 0.042 : 0.05, 16, 12), cc, (f ? 0.112 : 0.13) * s, 0.37, -0.008, LN); sh.scale.set(1, 0.85, 0.9); body.add(sh); });
-  // 腕(袖の形は服で変わる)。 肩から 前へ出して カウンターに置く形
+  body.add(tm(new THREE.CylinderGeometry(0.036, 0.046, 0.09, 14), skinC, 0, 0.44, -0.006, 0));
+  // 腕(袖の形は服で変わる)。 肩から 前へ出して カウンターに置く形。肩・ひじの つなぎ目が見えないように、太さの つながった1本の形にする(12-29)
   const arms = [], fores = [], hands = [];
   [-1, 1].forEach((s) => {
-    const sh = new THREE.Group(); sh.position.set((f ? 0.125 : 0.145) * s, 0.375, 0);
     const wide = def.sleeve === 'wide', puff = def.sleeve === 'puff', short = def.sleeve === 'short' || puff;
+    const rS = (f ? 0.045 : 0.054) + (wide ? 0.004 : 0), rE = short ? (f ? 0.029 : 0.035) : wide ? 0.05 : (f ? 0.036 : 0.042), rW = short ? (f ? 0.024 : 0.029) : wide ? 0.056 : (f ? 0.034 : 0.04);
+    const sh = new THREE.Group(); sh.position.set((f ? 0.106 : 0.126) * s, 0.352, -0.004);
     const upper = new THREE.Group(); sh.add(upper);
-    upper.add(tm(new THREE.CapsuleGeometry(wide ? 0.052 : puff ? 0.05 : (f ? 0.036 : 0.042), 0.085, 6, 12), cc, 0, -0.065, 0, LN));
-    if (short) upper.add(tm(new THREE.CylinderGeometry(puff ? 0.05 : 0.044, puff ? 0.042 : 0.044, 0.02, 14, 1, true), shade(cc, 0.88), 0, -0.1, 0, 0));
+    if (short) {   // 半そで: そでの ふくらみ + 細い腕
+      upper.add(tm(limbGeo([[0.0, rS * 0.9], [rS * 0.62, rS * 0.66], [rS * 0.96, 0.002], [puff ? 0.062 : 0.052, -0.045], [puff ? 0.056 : 0.053, -0.085], [puff ? 0.036 : 0.05, -0.102], [0, -0.1]]), cc, 0, 0, 0, LN));
+      upper.add(tm(limbGeo([[0, -0.05], [rE + 0.003, -0.07], [rE, -0.135], [rE * 0.7, -0.16], [0, -0.165]]), skinC, 0, 0, 0, LN));
+      upper.add(tm(new THREE.CylinderGeometry(puff ? 0.04 : 0.0535, puff ? 0.042 : 0.052, 0.013, 16), shade(cc, 0.86), 0, -0.098, 0, 0));
+    } else upper.add(limbLine(tm(limbGeo([[0, rS * 0.9], [rS * 0.62, rS * 0.66], [rS * 0.96, 0.002], [(rS + rE) * 0.53, -0.062], [rE, -0.135], [rE * 0.72, -0.135 - rE * 0.7], [0, -0.135 - rE]]), cc), LN, 0.02));
     const fore = new THREE.Group(); fore.position.y = -0.135; fore.rotation.x = -0.55; upper.add(fore);
-    fore.add(tm(new THREE.SphereGeometry(short ? (f ? 0.03 : 0.034) : (wide ? 0.05 : 0.04), 12, 10), short ? skinC : cc, 0, 0, 0, LN));
-    fore.add(tm(new THREE.CapsuleGeometry(wide ? 0.048 : short ? (f ? 0.028 : 0.032) : (f ? 0.033 : 0.038), 0.085, 6, 12), short ? skinC : cc, 0, -0.06, 0, LN));
-    if (!short) fore.add(tm(new THREE.CylinderGeometry(wide ? 0.052 : 0.04, wide ? 0.05 : 0.04, 0.018, 14), shade(cc, 0.86), 0, -0.11, 0, 0));
-    // 手(ミトン形+親指)
+    fore.add(limbLine(tm(limbGeo([[0, rE], [rE * 0.72, rE * 0.7], [rE, 0], [(rE + rW) * 0.5, -0.06], [rW, short ? -0.125 : -0.108], [rW * 0.8, short ? -0.135 : -0.116], [0, short ? -0.137 : -0.114]]), short ? skinC : cc), LN, -0.012));
+    if (!short) fore.add(tm(new THREE.CylinderGeometry(rW + 0.002, rW + 0.0025, wide ? 0.012 : 0.017, 16), shade(cc, 0.84), 0, wide ? -0.112 : -0.105, 0, 0));
+    // 手(丸い手のひら + まとまった指 + 親指)
     const hand = new THREE.Group(); hand.position.set(0, -0.135, 0.005); fore.add(hand);
     const paa = raw && raw._paa && raw._paa[s < 0 ? 0 : 1];   // パーの手(帰るときに 手をふる アイちゃんの写真だけ 11-24)。[ひねり x, y, z, 大きさ]
     if (paa) {
@@ -1097,8 +1078,9 @@ function buildAvatar(raw, opt = {}) {
       const tg = new THREE.Group(); tg.position.set(-s * 0.022, -0.012, 0.003); tg.rotation.z = -s * 0.95; hand.add(tg);   // 親指は 横へ
       tg.add(tm(new THREE.CapsuleGeometry(0.0085, 0.02, 4, 8), skinC, 0, -0.016, 0, 0.0026));
     } else {
-      const palm = tm(new THREE.SphereGeometry(0.032, 14, 10), skinC, 0, 0, 0, LN); palm.scale.set(0.95, 1.15, 0.7); hand.add(palm);
-      const thumb = tm(new THREE.CapsuleGeometry(0.011, 0.02, 4, 8), skinC, -s * 0.026, 0.008, 0.012, LN); thumb.rotation.z = s * 0.7; hand.add(thumb);
+      const palm = tm(new THREE.SphereGeometry(0.034, 14, 10), skinC, 0, -0.002, 0, LN); palm.scale.set(0.98, 1.1, 0.72); hand.add(palm);
+      [-1.5, -0.5, 0.5, 1.5].forEach((k) => { const fg = tm(new THREE.CapsuleGeometry(0.0088, 0.016, 3, 7), skinC, k * 0.0142, -0.031 + Math.abs(k) * 0.0035, 0.009, LN * 0.7); fg.rotation.x = -0.5; fg.rotation.z = k * 0.07; hand.add(fg); });
+      const thumb = tm(new THREE.CapsuleGeometry(0.0105, 0.018, 3, 8), skinC, -s * 0.03, 0.0, 0.012, LN * 0.8); thumb.rotation.z = -s * 0.6; hand.add(thumb);
     }
     sh.rotation.x = -0.45; sh.rotation.z = 0.06 * s;
     body.add(sh); arms.push(sh); fores.push(fore); hands.push(hand);
@@ -1121,15 +1103,15 @@ function buildAvatar(raw, opt = {}) {
     const skc = a.aiCol2 && skirt ? a.aiCol2 : typeof def.skirtC === 'function' ? def.skirtC(a, cc) : def.skirtC || (a.top === 'office' ? '#2c2c36' : cc);   // スカートの色
     [-1, 1].forEach((s) => {
       const x = (f ? 0.062 : 0.072) * s;
-      if (!skirt) { const th = tm(new THREE.CapsuleGeometry(def.wide ? 0.064 : (f ? 0.055 : 0.06), 0.2, 6, 12), def.shorts ? pantsC : legC, x, 0.04, 0.13, LN); th.rotation.x = Math.PI / 2; legs.add(th); }
-      if (!skirt) legs.add(tm(new THREE.SphereGeometry(f ? 0.048 : 0.054, 12, 10), legC, x, 0.035, 0.27, LN));   // ひざ(スカートのときは 布が おおうので 作らない。玉が 布から つき出ていた 11-22)
-      legs.add(tm(new THREE.CapsuleGeometry(def.wide ? 0.058 : (f ? 0.04 : 0.046), 0.24, 6, 12), legC, x, -0.13, 0.285, LN));
-      const lr = def.wide ? 0.058 : (f ? 0.04 : 0.046);
+      if (!skirt) { const kr = def.wide ? 0.06 : (f ? 0.046 : 0.052), th = tm(limbGeo([[0, 0.17], [0.05, 0.16], [def.wide ? 0.068 : (f ? 0.062 : 0.067), 0.09], [kr + 0.004, -0.09], [kr, -0.125], [kr * 0.7, -0.125 - kr * 0.72], [0, -0.125 - kr]]), def.shorts ? pantsC : legC, x, 0.036, 0.145, LN); th.rotation.x = -Math.PI / 2; legs.add(th); }
+      if (def.shorts) legs.add(tm(new THREE.SphereGeometry(f ? 0.044 : 0.05, 12, 10), legC, x, 0.03, 0.275, 0));   // ひざ(スカートのときは 布が おおうので 作らない。玉が 布から つき出ていた 11-22)
+      { const kr = def.wide ? 0.058 : (f ? 0.044 : 0.05), ar = def.wide ? 0.062 : skirt ? 0.03 : (f ? 0.036 : 0.042); legs.add(tm(limbGeo([[0, 0.17], [kr * 0.75, 0.155], [kr, 0.12], [kr * 0.96, 0.03], [(kr + ar) * 0.5, -0.07], [ar, -0.16], [ar * 0.9, -0.19], [0, -0.192]]), legC, x, -0.13, 0.283, LN)); }
+      const lr = def.wide ? 0.058 : 0.034;
       if (skirt && !def.tights) legs.add(tm(new THREE.CylinderGeometry(lr + 0.003, lr + 0.002, 0.08, 16), def.socks || (f ? '#f2ece4' : legC), x, -0.265, 0.285, LN));   // くつした(脚より 少し太く。前は 細くて 脚に うまり、足首が ぎざぎざに見えた 11-22)
       // くつ: 底 + つま先の丸い甲 + かかと(足首まで つながる)。前の「平たい玉 + 白い板」は 粗く見えた(11-22 ノブさん)
       const shoeC = f ? (skirt ? '#6a2a2a' : '#3a2a22') : '#1d1a18', soleC = shade(shoeC, 0.55);
-      const sole = tm(new THREE.CylinderGeometry(1, 1, 1, 24), soleC, x, -0.368, 0.318, LN); sole.scale.set(0.043, 0.014, 0.082); legs.add(sole);
-      const up = tm(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), shoeC, x, -0.361, 0.33, LN); up.scale.set(0.04, 0.042, 0.07); legs.add(up);
+      const sole = tm(new THREE.CylinderGeometry(1, 1, 1, 24), soleC, x, -0.368, 0.318, LN); sole.scale.set(0.048, 0.016, 0.086); legs.add(sole);
+      const up = tm(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), shoeC, x, -0.361, 0.33, LN); up.scale.set(0.046, 0.052, 0.074); legs.add(up);
       legs.add(tm(new THREE.CylinderGeometry(0.035, 0.037, 0.06, 16), shoeC, x, -0.335, 0.29, LN));   // かかと〜足首(上は くつした・脚の中に かくれる)
       if (f && skirt) { const st = tm(new THREE.TorusGeometry(0.043, 0.0055, 6, 20, Math.PI), soleC, x, -0.362, 0.332, 0); st.scale.y = 1.02; legs.add(st); }   // ストラップ(甲の上の細いベルト)
     });
@@ -1144,7 +1126,7 @@ function buildAvatar(raw, opt = {}) {
         sh.lineTo(-W2 + rr, -z1); sh.quadraticCurveTo(-W2, -z1, -W2, -z1 + rr); sh.lineTo(-W2, -z0 - rr); sh.quadraticCurveTo(-W2, -z0, -W2 + rr, -z0);
         const lg = new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.042, bevelSize: 0.042, bevelSegments: 6, curveSegments: 10 }); lg.rotateX(-Math.PI / 2);
         const lap = new THREE.Mesh(lg, mat()); lap.position.set(0, 0.012, 0); lap.add(outlineOf(lg, LN)); body.add(lap); }
-      const hip = tm(new THREE.CylinderGeometry(0.152, 0.158, 0.095, 28), skc, 0, 0.03, 0, LN); hip.scale.z = 0.8; body.add(hip);   // 腰(胴の いちばん太い所 0.14 より 太く)
+      const hip = tm(new THREE.CylinderGeometry(0.139, 0.152, 0.1, 32), skc, 0, 0.026, 0, LN); hip.scale.z = 0.78; body.add(hip);   // 腰(胴の いちばん太い所 0.14 より 太く)
       const dh = def.long ? 0.1 : 0.05;
       const hemG = new THREE.CylinderGeometry(0.148, 0.158, dh, 28, 1, false, -Math.PI / 2, Math.PI);
       const hemM = new THREE.Mesh(hemG, toon(skc, Object.assign({ side: THREE.DoubleSide }, skMap))); hemM.position.set(0, 0.0 - dh / 2, 0.195); hemM.scale.z = 1.0;   // すそは ひざより 前に(脚が すそを つきぬけないように) hemM.add(outlineOf(hemG, LN)); body.add(hemM);
@@ -1152,20 +1134,20 @@ function buildAvatar(raw, opt = {}) {
   }
 
   // 頭(アニメの頭の形)
-  const head = new THREE.Group(); head.position.set(0, 0.69, 0); body.add(head);
-  const D = headDeform(a.face);
+  const head = new THREE.Group(); head.position.set(0, HEAD_Y, 0); body.add(head);
+  const D = headDeform(a.face, f);
   const skull = new THREE.Group(); head.add(skull);
   const skullGeo = deformGeo(new THREE.SphereGeometry(R, window.__strandFull ? 40 : 32, window.__strandFull ? 30 : 24), D, R);
   const sk = new THREE.Mesh(skullGeo, toon(skinC)); sk.add(outlineOf(skullGeo, LN)); skull.add(sk);
   [-1, 1].forEach((s) => { const ep = sp(D, R, Math.PI / 2 + 0.1, s * Math.PI / 2 * 0.97, R * 0.97); const ear = tm(new THREE.SphereGeometry(R * 0.17, 12, 10), skinC, ep.x, ep.y, ep.z - R * 0.04, LN); ear.scale.set(0.55, 1, 0.8); skull.add(ear); });
-  const faceGeo = deformGeo(new THREE.SphereGeometry(R * 1.004, 36, 28, Math.PI / 2 - 0.95, 1.9, Math.PI / 2 - 0.8, 1.6), D, R);
+  const faceGeo = deformGeo(new THREE.SphereGeometry(R * 1.004, 26, 20, Math.PI / 2 - FACE_PH, FACE_PH * 2, Math.PI / 2 - FACE_T0, FACE_TH), D, R);
   const face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: faceTexture(a), transparent: true, depthWrite: false }));
   skull.add(face);
   if (a.special === 'nobu') {   // 大将ノブ: 高い鼻(顔から少し出た形)
     const big = a.nNose === 2 ? 1.18 : 1, np = sp(D, R, 1.68, 0, R * 0.99), nose = tm(new THREE.SphereGeometry(R * 0.075 * big, 14, 10), shade(skinC, 0.97), np.x, np.y, np.z, LN * 0.6);
     nose.scale.set(0.6, 1.3, 1.25); nose.rotation.x = -0.3; skull.add(nose);
   }
-  if (!f && a.beard && a.beard !== 'none' && a.beard !== 'mustache') {   // ひげ: あごの形に そった殻(あごひげ=あごの先、フル=もみあげから あご全体、ぶしょう=うすく)
+  if (!f && a.nBeard) {   // ひげ: あごの形に そった殻(あごひげ=あごの先、フル=もみあげから あご全体、ぶしょう=うすく)
     const hcB = a.nBeardC ? a.nBeardC : a.nBeard === 'b5' ? '#5a4a40' : shade(AVATAR.color(AVATAR.HAIR_COLOR, a.hairColor), 0.92);   // b5 は うすい色(地肌が少し すける感じ)
     const kind = a.beard, ph = kind === 'chin' ? (a.nBeard === 'b4' ? 0.95 : a.nBeard === 'b5' ? 0.46 : 0.62) : 1.45, th0 = kind === 'chin' ? (a.nBeard === 'b4' ? 2.18 : a.nBeard === 'b5' ? 2.36 : 2.25) : kind === 'full' ? 1.95 : 1.9;   // b5: 大将ノブの うすく小さい あごひげ   // b4: 大将ノブの 広めの あごひげ
     const bg = new THREE.SphereGeometry(R * (kind === 'stubble' ? 1.006 : 1.03), 28, 14, Math.PI / 2 - ph, ph * 2, th0, Math.PI - 0.1 - th0), bp = bg.attributes.position;
@@ -1344,23 +1326,27 @@ function buildCostume(head, body, a, R, f, cos, skinC, D) {
 
 /* ---------- 小物(お客さん)・頭のもの(大将) ---------- */
 function buildAcc(head, body, a, R, f) {
-  const ex = R * 0.29, ez = R * 0.97;   // 目の位置
+  const ex = R * 0.385, ey = -R * 0.15, ez = R * 0.965;   // めがねの まん中(目の位置 EYE_X・EYE_Y に合わせる)
   const glasses = (color, thin, dark) => {
+    const mt = new THREE.MeshBasicMaterial({ color }), rr = R * 0.235;
     [-1, 1].forEach((s) => {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 0.2, thin ? 0.003 : 0.0065, 6, 22), new THREE.MeshBasicMaterial({ color })); rim.position.set(ex * s, -R * 0.02, ez + 0.012); rim.scale.y = 0.82; head.add(rim);
-      if (dark) { const l = new THREE.Mesh(new THREE.CircleGeometry(R * 0.2, 20), new THREE.MeshBasicMaterial({ color: '#141418', transparent: true, opacity: 0.88 })); l.position.set(ex * s, -R * 0.02, ez + 0.013); l.scale.y = 0.82; head.add(l); }
-      const tp = mesh(new THREE.BoxGeometry(0.004, 0.004, R * 0.8), new THREE.MeshBasicMaterial({ color }), s * R * 0.5, -R * 0.0, R * 0.55); tp.rotation.y = s * 0.25; head.add(tp);
+      const L = new THREE.Group(); L.position.set(ex * s, ey, ez); L.rotation.y = s * 0.3; head.add(L);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(rr, thin ? 0.0032 : 0.0062, 6, 30), mt); rim.scale.y = 0.94; L.add(rim);
+      if (dark) { const l = new THREE.Mesh(new THREE.CircleGeometry(rr, 26), new THREE.MeshBasicMaterial({ color: '#17171d', transparent: true, opacity: 0.9 })); l.scale.y = 0.94; L.add(l); const hl = new THREE.Mesh(new THREE.PlaneGeometry(rr * 0.2, rr * 0.9), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.22 })); hl.position.set(-rr * 0.35, rr * 0.1, 0.001); hl.rotation.z = -0.5; L.add(hl); }
+      else { const l = new THREE.Mesh(new THREE.CircleGeometry(rr, 26), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.07, depthWrite: false })); l.scale.y = 0.94; L.add(l); }
+      const p0 = new THREE.Vector3(s * (ex + rr * 0.94), ey + rr * 0.25, ez - rr * 0.32), p1 = new THREE.Vector3(s * R * 1.03, ey + rr * 0.3, R * 0.02), d = p1.clone().sub(p0);   // つる
+      const tp = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.005, d.length()), mt); tp.position.copy(p0).addScaledVector(d, 0.5); tp.lookAt(head.localToWorld ? tp.position.clone().add(d) : p1); head.add(tp);
     });
-    head.add(mesh(new THREE.BoxGeometry(R * 0.18, 0.004, 0.004), new THREE.MeshBasicMaterial({ color }), 0, -R * 0.0, ez + 0.016));
+    const br = new THREE.Mesh(new THREE.TorusGeometry(R * 0.085, thin ? 0.003 : 0.0052, 6, 12, Math.PI), mt); br.position.set(0, ey + rr * 0.05, ez + rr * 0.3); br.scale.set(1.75, 0.6, 1); head.add(br);
   };
   if (!a.owner || a._decoy) switch (a.acc) {   // _decoy: ゲーム「大将をたたくな!」の にせもの顔だけ、大将にも メガネ・帽子を付ける
     case 'glasses': glasses('#1a1414'); break;
     case 'thin': glasses('#b8963a', true); break;
     case 'sun': glasses('#1a1414', false, true); break;
     case 'cap': {   // キャップ: 前が高く後ろが低い山(6枚はぎ)+ てっぺんのボタン + 前に出る つば
-      const HR = head.userData.hairR || R * 1.12, cc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), g = new THREE.Group();
-      g.position.set(0, R * 0.12, -R * 0.02); g.rotation.x = -0.18; head.add(g); regHat(head, g, { kind: 'dome', r: HR * 1.1, sy: 0.86, th: 1.42 });
-      const dome = new THREE.SphereGeometry(HR * 1.1, 30, 14, 0, Math.PI * 2, 0, 1.42), dp = dome.attributes.position;
+      const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.1), cc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), g = new THREE.Group();
+      g.position.set(0, R * 0.12, -R * 0.02); g.rotation.x = -0.18; head.add(g); regHat(head, g, { kind: 'dome', r: HR * 1.1, sy: 0.86, th: 1.5 });
+      const dome = new THREE.SphereGeometry(HR * 1.1, 30, 14, 0, Math.PI * 2, 0, 1.5), dp = dome.attributes.position;
       for (let i = 0; i < dp.count; i++) { const z = dp.getZ(i), y = dp.getY(i); dp.setY(i, y * 0.86 + Math.max(0, z / HR) * 0.04 * HR); }   // 前を少し高く、全体は少し平たく
       dome.computeVertexNormals(); g.add(tm(dome, cc, 0, 0, 0, 0.003));
       { const sg = new THREE.Group(); sg.scale.set(1, 0.86, 1); g.add(sg);   // 6枚はぎの縫い目(帽子と同じだけ平たくする)
@@ -1369,10 +1355,10 @@ function buildAcc(head, body, a, R, f) {
       const brim = new THREE.CylinderGeometry(HR * 0.9, HR * 0.9, 0.012, 28, 1, false, -Math.PI * 0.45, Math.PI * 0.9), bp = brim.attributes.position;
       for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), z = bp.getZ(i); bp.setZ(i, z * 0.82); bp.setY(i, bp.getY(i) - Math.pow(x / HR, 2) * 0.05 * HR); }   // 左右が少し下がる、ゆるいカーブ
       brim.computeVertexNormals();
-      const bm = tm(brim, shade(cc, 0.85), 0, HR * 0.16, HR * 0.62, 0.003); bm.rotation.x = 0.14; g.add(bm);
+      const bm = tm(brim, shade(cc, 0.85), 0, HR * 0.2, HR * 0.6, 0.003); bm.rotation.x = 0.1; g.add(bm);
       break; }
     case 'beanie': {   // ニット帽: 頭を深くおおう 編み目の帽子 + 折り返しのふち + ぼんぼり
-      const HR = head.userData.hairR || R * 1.12, bc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), g = new THREE.Group(); g.position.set(0, R * 0.06, -R * 0.03); g.rotation.x = -0.12; head.add(g); regHat(head, g, { kind: 'dome', r: HR * 1.12, sy: 1.06, th: 1.62 });
+      const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.1), bc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), g = new THREE.Group(); g.position.set(0, R * 0.06, -R * 0.03); g.rotation.x = -0.12; head.add(g); regHat(head, g, { kind: 'dome', r: HR * 1.12, sy: 1.06, th: 1.62 });
       const dome = new THREE.SphereGeometry(HR * 1.12, 32, 16, 0, Math.PI * 2, 0, 1.62), dp = dome.attributes.position;
       for (let i = 0; i < dp.count; i++) dp.setY(i, dp.getY(i) * 1.06);
       dome.computeVertexNormals();
@@ -1383,12 +1369,12 @@ function buildAcc(head, body, a, R, f) {
       break; }
     case 'necklace': case 'earring': break;
     case 'beret': {   // ベレー帽: 平たい丸い帽子を 少しななめに。てっぺんに小さな つまみ
-      const HR = head.userData.hairR || R * 1.15, g = new THREE.Group(); g.position.set(R * 0.08, HR * 0.62, -R * 0.08); g.rotation.set(-0.15, 0, -0.28); head.add(g);
+      const HR = Math.min(head.userData.hairR || R * 1.15, R * 1.12), g = new THREE.Group(); g.position.set(R * 0.08, HR * 0.62, -R * 0.08); g.rotation.set(-0.15, 0, -0.28); head.add(g);
       const btc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor); const b2 = tm(new THREE.SphereGeometry(HR * 1.08, 28, 14), btc, 0, 0, 0, 0.003); b2.scale.set(1.1, 0.4, 1.08); g.add(b2); regHat(head, b2, { kind: 'ell', r: HR * 1.08 });
       g.add(tm(new THREE.CylinderGeometry(HR * 0.82, HR * 0.85, HR * 0.08, 28), shade(btc, 0.85), 0, -HR * 0.2, 0, 0.002));   // かぶり口
       g.add(tm(new THREE.CylinderGeometry(0.006, 0.008, 0.03, 6), shade(btc, 0.6), 0, HR * 0.38, 0)); break; }
     case 'band': { const HR = head.userData.hairR || R * 1.12, holder = new THREE.Group(); holder.rotation.x = -0.32; holder.position.set(0, R * 0.05, -R * 0.02);   // カチューシャ: 耳から耳へ、前髪の うしろを通す
-      const arc = new THREE.Mesh(new THREE.TorusGeometry(HR * 1.05, 0.016, 8, 36, Math.PI), toon(AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor))); arc.scale.z = 1.6; holder.add(arc); head.add(holder); break; }
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(HR * 0.995, 0.0125, 8, 36, Math.PI), toon(AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor))); arc.scale.z = 2.0; arc.add(outlineOf(arc.geometry, 0.002, '#' + arc.material.color.getHexString())); holder.add(arc); head.add(holder); break; }
     case 'ribbon': { const HR = head.userData.hairR || R * 1.12, g = new THREE.Group(); g.position.set(HR * 0.7, HR * 0.78, HR * 0.08); g.rotation.set(0, 0.55, -0.6);   // リボン: 頭の右上(前から見える)
       const rc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor);
       [-1, 1].forEach((s2) => { const w = tm(new THREE.ConeGeometry(0.05, 0.085, 4), rc, s2 * 0.038, 0, 0, 0.003); w.rotation.z = s2 * Math.PI / 2; w.scale.z = 0.5; g.add(w); });

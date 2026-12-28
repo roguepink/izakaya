@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>お店の見本</title>
+<style>html,body{margin:0;height:100%;background:#000}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../js/config.js"></script><script src="../js/avatar-data.js"></script>
+<script type="module" src="../js/scene3d.js"></script>
+<script type="module">
+/* お店の中を1枚で見る(作る人の確認用。音なし)。?v=overview/first/behind/owner &n=席の数 &g=人数 &k=xmas/newyear/birthday &light= &lan= &noren= &seat= &d=季節の飾り */
+if (!window.IZ3D) await new Promise((r) => addEventListener('iz3d-ready', r, { once: true }));
+const Q = new URLSearchParams(location.search), n = +(Q.get('n') || 7), g = +(Q.get('g') || 5), seat = +(Q.get('seat') || 2);
+const s = IZ3D.createShop(document.getElementById('c'), { seats: n, name: Q.get('name') || SHOP.NAME });
+const pr = []; for (let i = 0; i < 6; i++) { pr.push(Object.assign({ sex: i % 2 ? 'm' : 'f' }, AVATAR.PRESETS[i % 2 ? 'm' : 'f'][(i * 2 + 1) % 6 === 1 ? 0 : i])); }
+const list = []; for (let i = 0; i < n; i++) list.push(i < g ? { key: 'k' + i, avatar: pr[i % pr.length] } : null);
+s.setSeats(list); s.setOwner(Object.assign(JSON.parse(JSON.stringify(AVATAR.OWNER)), Q.get('o') === '0' ? {} : { special: 'nobu' }));
+const F = SHOP.MENU.filter((m) => m.kind !== 'drink' && !m.only), D = SHOP.MENU.filter((m) => m.kind === 'drink' && !m.only);
+s.setTables(list.map((x, i) => x ? [{ id: D[i % D.length].id, key: 'd' + i }, { id: F[(i * 3) % F.length].id, key: 'f' + i }, { id: F[(i * 5 + 2) % F.length].id, key: 'h' + i }] : []));
+if (Q.get('k')) s.setCelebrate(Q.get('k'), { names: Q.get('k') === 'birthday' ? ['ノブ'] : [] });
+s.setMood({ light: Q.get('light') || 'normal', lan: Q.get('lan') || 'red', noren: Q.get('noren') || 'navy' });
+if (s.setDecor) s.setDecor(Q.get('d') || '');
+s.setView(Q.get('v') || 'overview', seat);
+window.S = s; setTimeout(() => { window.__st = s.stats ? s.stats() : null; window.__ready = true; }, +(Q.get('t') || 2500));
+</script></body></html>
