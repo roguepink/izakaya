@@ -742,7 +742,7 @@
   }
   function scheduleText() {
     var days = weekly().map(function (s) { return '毎週' + WEEK[s.day] + '曜 ' + s.start + '〜' + s.end; });
-    return days.join(' / ') + '<br>カウンター' + N + '席 ・ 相談ごとも世間話も、なんでもどうぞ';
+    return days.join(' / ') + '<br>カウンター' + N + '席 ・ 相談ごとも世間話も、<span style="white-space:nowrap">なんでもどうぞ</span>';
   }
   /* 次の回の席の数が いまの3Dとちがえば、店に入る前に読みなおす(何度もくり返さないように見張る) */
   function checkSeats() {
