@@ -22,8 +22,8 @@ let group = null, state = +(new URLSearchParams(location.search).get('s') || 0),
 const labels = document.getElementById('labels');
 function build() {
   if (group) S.remove(group); group = new THREE.Group(); S.add(group); labels.innerHTML = '';
-  const items = SHOP.MENU.filter((m) => !only || (only === 'drink' ? m.kind === 'drink' : m.kind !== 'drink'));
-  const cols = Math.ceil(Math.sqrt(items.length * (innerWidth / innerHeight))), gap = 0.32;
+  const Q = new URLSearchParams(location.search); let items = SHOP.MENU.filter((m) => !only || (only === 'drink' ? m.kind === 'drink' : m.kind !== 'drink')); if (Q.get('i')) items = items.slice(+Q.get('i'), +Q.get('i') + +(Q.get('n') || 12)); else if (Q.get('n')) items = items.slice(0, +Q.get('n'));
+  const cols = +Q.get('cols') || Math.ceil(Math.sqrt(items.length * (innerWidth / innerHeight))), gap = 0.32;
   items.forEach((it, i) => {
     const m = buildItem(it, state === 2, state === 1);
     m.position.set((i % cols - (cols - 1) / 2) * gap, 0, (Math.floor(i / cols)) * gap); m.userData.it = it; group.add(m);
@@ -45,5 +45,5 @@ document.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { only = 
   (window.__labels || []).forEach(({ it, m }) => { v.set(m.position.x, 0, m.position.z + 0.12).project(cam); h += `<div class="lb" style="left:${(v.x + 1) / 2 * innerWidth}px;top:${(1 - v.y) / 2 * innerHeight}px">${it.name}</div>`; });
   if (labels._h !== h) { labels.innerHTML = h; labels._h = h; }
 })();
-window.__ready = true;
+window.__tris = JSON.stringify(window.IZ3D.FOOD.tris()); window.__ready = true;
 </script></body></html>
