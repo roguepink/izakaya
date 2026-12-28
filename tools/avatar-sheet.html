@@ -9,10 +9,13 @@ let L = []; const P = AVATAR.PRESETS;
 if (G('m') === 'nobu') L = [Object.assign(JSON.parse(JSON.stringify(AVATAR.OWNER)), { special: 'nobu', sex: 'm' })];
 else if (G('m') === 'ai') L = ['bob', 'long', 'ponytail'].map((h, i) => Object.assign({ sex: 'f', special: 'ai', aiEyes: 1, aiDress: i === 0 ? 1 : 0 }, P.f[1], { hair: h }));
 else if (G('m') === 'aitops') L = G('ids').split(',').filter(Boolean).map((t, i) => Object.assign({ sex: 'f', special: 'ai', aiEyes: 1 }, P.f[1], { hair: ['bob', 'long', 'ponytail', 'halfup'][i % 4], aiFit: t.replace('ai_', '') }));
+else if (G('m') === 'owner') { const s = G('sex', 'm'), O = s === 'f' ? AVATAR.OWNER_PARTS_F : AVATAR.OWNER_PARTS, n = Math.max(O.top.length, O.head.length, O.apron.length); for (let i = 0; i < n; i++) L.push(Object.assign({ sex: s, owner: true }, P[s][i % 6], { acc: 'none', beard: 'none', top: O.top[i % O.top.length][0], head: O.head[i % O.head.length][0], apron: O.apron[i % O.apron.length][0], topColor: i }));
+  if (s === 'm') L.push(Object.assign(JSON.parse(JSON.stringify(AVATAR.OWNER)), { special: 'nobu', sex: 'm', owner: true })); }   // 大将の服・頭・前掛け
+else if (G('m') === 'cos') L = G('ids').split(',').map((t, i) => Object.assign({}, { sex: i % 2 ? 'm' : 'f' }, P[i % 2 ? 'm' : 'f'][i % 6], { costume: t }));   // お祝いの仮装
 else if (G('k')) { const s = G('sex', 'f'), k = G('k'); const arr = AVATAR.SEX[s][k] || AVATAR.COMMON[k]; L = arr.map((x) => Object.assign({ sex: s }, P[s][s === 'f' ? 1 : 0], { acc: 'none' }, { [k]: Array.isArray(x) ? x[0] : x.id ?? x })); }
 else ['f', 'm'].forEach((s) => P[s].forEach((p) => L.push(Object.assign({ sex: s }, p))));
 L = L.slice(+G('i', 0), +G('i', 0) + +G('n', 99)).map((a) => Object.assign(a, J));
-const cols = +G('c', Math.ceil(Math.sqrt(L.length * innerWidth / innerHeight))), rows = Math.ceil(L.length / cols), dx = z ? 0.62 : 0.72, dy = G('b') ? 0.58 : z ? 0.86 : G('sit') ? 1.5 : 1.08;
+const cols = +G('c', Math.ceil(Math.sqrt(L.length * innerWidth / innerHeight))), rows = Math.ceil(L.length / cols), dx = z ? 0.62 : 0.72, dy = G("b") ? 0.58 : z ? +G("dy", 0.86) : G('sit') ? 1.5 : 1.08;
 const rd = new T.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); rd.setPixelRatio(devicePixelRatio); rd.setSize(innerWidth, innerHeight, false); rd.outputColorSpace = T.SRGBColorSpace;
 if (G('aces')) { rd.toneMapping = T.ACESFilmicToneMapping; rd.toneMappingExposure = 1.15; }
 const sc = new T.Scene(); sc.background = new T.Color('#5a4030'); sc.add(new T.HemisphereLight('#fff1dc', '#5a3a22', 1.6)); const d = new T.DirectionalLight('#ffd6a0', 1.6); d.position.set(1, 2, 2); sc.add(d);

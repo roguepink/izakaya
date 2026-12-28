@@ -967,10 +967,10 @@ function buildTop(body, a, f, cc) {
     case 'hakui': crossCollar('#e8e4da', 0.03); { const st = tm(new THREE.CylinderGeometry(0.05, 0.054, 0.035, 18, 1, true), '#f4f2ec', 0, 0.44, 0, 0.002); body.add(st); } buttons(3, 0.06, '#d8d4c8', 0.3, 0.07); break;
     case 'kimono': case 'yukata': {   // 着物・浴衣: えり + 帯(+ 帯じめ)。着物は赤いたすき、浴衣は白い花のがら
       const kim = a.top === 'kimono';
-      if (kim) crossCollar('#f8f4ea', 0.03); crossCollar(shade(cc, 0.78), kim ? 0.016 : 0.026);
+      crossCollar(shade(cc, 0.78), kim ? 0.036 : 0.028); if (kim) [-1, 1].forEach((q) => put(onChest(shapeGeo([[0, 0], [q * 0.011, 0], [-q * 0.049 + q * 0.011, -0.21], [-q * 0.049, -0.21]], 0.003, 0.0008), f, q * 0.035, 0.43, 0.009 + (q > 0 ? 0.004 : 0)), '#fbf8ef'));   // えり + 白い半えり(重ねて ちらついていた)
       const obi = (y, h, color, out) => { const r = torsoR(f, y) + out; const m = tm(new THREE.CylinderGeometry(r, r, h, 28, 1, true), color, 0, y, 0, 0.002); m.scale.z = 0.74; body.add(m); };
-      obi(0.17, kim ? 0.1 : 0.075, kim ? '#e8c06a' : '#c8304a', 0.01); obi(0.17, 0.012, kim ? '#c8304a' : '#f6e27a', 0.016);
-      if (kim) [-1, 1].forEach((s2) => put(onChest(shapeGeo([[s2 * 0.088, 0.405], [s2 * 0.104, 0.41], [s2 * 0.134, 0.29], [s2 * 0.12, 0.285]], 0.003, 0.001), f, 0, 0, 0.012), '#d0283a'));
+      obi(0.17, kim ? 0.1 : 0.075, kim ? '#e8c06a' : '#c8304a', 0.022); obi(0.17, 0.012, kim ? '#c8304a' : '#f6e27a', 0.027);
+      if (kim) [-1, 1].forEach((d) => { const t = tm(new THREE.TorusGeometry(0.064, 0.0065, 7, 30), '#d0283a', d * 0.098, 0.352, 0.004, 0.0015); t.scale.set(1, 1.05, 2); t.rotation.set(0, Math.PI / 2, 0); const g = new THREE.Group(); g.position.copy(t.position); t.position.set(0, 0, 0); g.rotation.z = d * 0.42; g.add(t); body.add(g); });   // たすき(肩に かかる 赤い ひも)
       else [[-0.07, 0.33], [0.055, 0.3], [-0.035, 0.07], [0.08, 0.06], [0.0, 0.37]].forEach(([x, y]) => {
         for (let k = 0; k < 5; k++) { const an = k / 5 * Math.PI * 2; put(onChest(new THREE.CircleGeometry(0.008, 10), f, x + Math.cos(an) * 0.009, y + Math.sin(an) * 0.009, 0.005), '#fbf6ee', 0); }
         put(onChest(new THREE.CircleGeometry(0.005, 8), f, x, y, 0.007), '#f2c84a', 0);
@@ -1214,6 +1214,24 @@ function buildAvatar(raw, opt = {}) {
    帽子ごとに「内がわの形」(丸い帽子 dome・平たい帽子 ell・筒の帽子 cyl)を登録し、
    その外へ はみ出した髪の点を、帽子の内がわへ 押しこむ(どの髪型・どの帽子でも 髪が突きぬけない) */
 function regHat(head, obj, d) { (head.userData.hats || (head.userData.hats = [])).push(Object.assign({ obj }, d)); }
+/* 頭に まく布(手ぬぐい・三角巾・バンダナ): 髪に そって おおい、ふちを 折り返し、うしろで むすぶ。水玉は 1つの形に まとめる(2026-12-29 作り直し。前は ヘルメットに見えた) */
+function clothCap(head, R, col, dot, dotR, rows) {
+  const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.07), r = HR * 1.045, sy = 0.96, th = 1.42, g = new THREE.Group(); g.position.set(0, R * 0.09, -R * 0.03); g.rotation.x = -0.3; head.add(g); regHat(head, g, { kind: 'dome', r, sy, th: th + 0.05 });
+  const wr = (t, p) => 1 + 0.012 * Math.sin(p * 9 + t * 4) * Math.max(0, -Math.sin(p)) * Math.min(1, t);   // うしろの方だけ 布の しわ
+  const at = (t, p, k = 1) => { const q = r * k * wr(t, p); return new THREE.Vector3(Math.cos(p) * Math.sin(t) * q, Math.cos(t) * q * sy, Math.sin(p) * Math.sin(t) * q); };
+  const geo = new THREE.SphereGeometry(r, 32, 14, 0, Math.PI * 2, 0, th), gp = geo.attributes.position; for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i), t = Math.acos(Math.min(1, y / r)), p = Math.atan2(z, x), v = at(t, p); gp.setXYZ(i, v.x, v.y, v.z); } geo.computeVertexNormals(); g.add(tm(geo, col, 0, 0, 0, 0.003));
+  const rim = []; for (let k = 0; k < 36; k++) rim.push(at(th, k / 36 * Math.PI * 2, 1.004)); const rg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 72, 0.0095, 7, true); g.add(tm(rg, shade(col, 0.86), 0, 0, 0, 0.002));
+  if (dot) { const L = []; for (let k = 1; k <= rows; k++) { const t = th * (k - 0.35) / rows, n = Math.max(4, Math.round(Math.sin(t) * rows * 4.6)); for (let j = 0; j < n; j++) { const v = at(t, (j + (k % 2) / 2) / n * Math.PI * 2, 1.012), c = new THREE.CircleGeometry(dotR, 9); c.lookAt(v.clone().multiply(new THREE.Vector3(1, 1 / sy / sy, 1))); c.translate(v.x, v.y, v.z); L.push(c.toNonIndexed()); } } g.add(new THREE.Mesh(mergeGeos(L, ['position', 'normal']), toon(dot))); }
+  const b = at(th, -Math.PI / 2, 1.03), kn = tm(new THREE.SphereGeometry(0.02, 12, 9), shade(col, 0.9), b.x, b.y, b.z, 0.002); kn.scale.set(1.25, 0.9, 0.8); g.add(kn);
+  [-1, 1].forEach((d) => { const t = tm(new THREE.SphereGeometry(0.04, 12, 8), col, b.x + d * 0.032, b.y - 0.036, b.z - 0.006, 0.002); t.scale.set(0.46, 1.1, 0.16); t.rotation.z = d * 0.62; g.add(t); });
+}
+/* ふっくらした リボン(どの向きから見ても リボンに見える) */
+function bowMesh(col, sz = 1) {
+  const g = new THREE.Group(), W = []; [-1, 1].forEach((d) => {
+    const lp = new THREE.SphereGeometry(0.036, 16, 12), p = lp.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 0.036, k = 0.34 + 0.66 * (x * 0.5 + 0.5); p.setXYZ(i, (x * 1.05 + 1) * 0.036, p.getY(i) * k * 1.02, p.getZ(i) * (0.24 + 0.32 * k)); } if (d < 0) lp.rotateY(Math.PI); lp.rotateZ(d * 0.2); W.push(lp);
+    const tl = new THREE.SphereGeometry(0.03, 12, 8); tl.scale(0.36, 1.1, 0.16); tl.rotateZ(d * 0.45); tl.translate(d * 0.02, -0.036, -0.004); W.push(tl); });
+  const m = mergeGeos(W.map((q) => q.toNonIndexed()), ['position', 'normal']); g.add(tm(weld(m), col, 0, 0, 0, 0.002)); const k = tm(new THREE.SphereGeometry(0.0145, 12, 9), shade(col, 0.82), 0, 0, 0.004, 0.0015); k.scale.set(0.9, 1.15, 0.95); g.add(k); g.scale.setScalar(sz); return g;
+}
 const HAT_STATS = { before: 0, after: 0, max: 0 };
 function hatOut(h, w) {   // 帽子の内がわから どれだけ はみ出しているか(はみ出していなければ 0 以下)と、押しこんだ点
   if (h.kind === 'dome') {
@@ -1274,13 +1292,15 @@ function buildCostume(head, body, a, R, f, cos, skinC, D) {
   const heartShape = (r) => { const sh = new THREE.Shape(); for (let k = 0; k <= 28; k++) { const t = (k / 28) * Math.PI * 2, x = 16 * Math.pow(Math.sin(t), 3) * r / 17, y = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * r / 17; if (k) sh.lineTo(x, y); else sh.moveTo(x, y); } return sh; };
   const band = (col) => { const h = new THREE.Group(); h.rotation.x = 0.25; h.position.y = R * 0.05; h.add(new THREE.Mesh(new THREE.TorusGeometry(HR * 1.02, 0.012, 6, 30, Math.PI), toon(col))); head.add(h); return h; };
   switch (c.head) {
-    case 'santa': {   // サンタ帽: 赤い帽子 + 白いふち + 先が横にたれる + ぼんぼり
-      const g = new THREE.Group(); g.position.set(0, R * 0.06, -R * 0.03); g.rotation.x = -0.12; head.add(g); regHat(head, g, { kind: 'dome', r: HR * 1.12, sy: 1.06, th: 1.3 });
-      const dome = tm(new THREE.SphereGeometry(HR * 1.12, 26, 14, 0, Math.PI * 2, 0, 1.3), '#d42a2a', 0, 0, 0, LN); dome.scale.y = 1.06; g.add(dome);
-      const brim = tm(new THREE.TorusGeometry(HR * 1.13, 0.034, 10, 30), '#fbfaf4', 0, Math.cos(1.3) * HR * 1.12 * 1.06, 0, LN); brim.rotation.x = Math.PI / 2; brim.scale.set(1, 1, 0.9); g.add(brim);
-      const tip = new THREE.Group(); tip.position.set(0, HR * 1.0, 0); tip.rotation.z = -0.9; g.add(tip);
-      tip.add(tm(new THREE.ConeGeometry(HR * 0.62, HR * 1.0, 18), '#d42a2a', 0, HR * 0.45, 0, LN));
-      tip.add(tm(new THREE.SphereGeometry(0.035, 12, 10), '#fbfaf4', 0, HR * 0.98, 0, LN));
+    case 'santa': {   // サンタ帽: 先が くたっと横にたれる 1枚の帽子 + ふわふわの ふち + ぼんぼり(12-29 作り直し。前は 途中で 折れて 割れて見えた)
+      const H = Math.min(HR, R * 1.09), g = new THREE.Group(); g.position.set(0, R * 0.2, -R * 0.03); g.rotation.x = -0.16; head.add(g); regHat(head, g, { kind: 'dome', r: H * 1.04, sy: 0.92, th: 1.5 });
+      const K = [[0, 0, 1.06], [0, 0.34, 1.04], [0.01, 0.6, 0.93], [0.05, 0.86, 0.73], [0.17, 1.1, 0.52], [0.4, 1.23, 0.36], [0.68, 1.17, 0.24], [0.9, 0.96, 0.15], [1.02, 0.7, 0.08]], cv = new THREE.CatmullRomCurve3(K.map((q) => new THREE.Vector3(q[0] * H, q[1] * H, 0))), rc = new THREE.CatmullRomCurve3(K.map((q, n) => new THREE.Vector3(n, q[2] * H, 0))), NU = 26, NV = 26, pos = [], idx = [];
+      for (let v = 0; v <= NV; v++) { const t = v / NV, c = cv.getPoint(t), d = cv.getTangent(t), rr = rc.getPoint(t).y * (1 + 0.025 * Math.sin(v * 1.3) * Math.max(0, t - 0.35)); for (let u = 0; u <= NU; u++) { const an = u / NU * Math.PI * 2, x = Math.cos(an) * rr, z = Math.sin(an) * rr; pos.push(c.x + x * d.y, c.y - x * d.x, z); } }
+      for (let v = 0; v < NV; v++) for (let u = 0; u < NU; u++) { const p = v * (NU + 1) + u, q = p + NU + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
+      const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setIndex(idx); g.add(tm(weld(bg), '#d42a2a', 0, 0, 0, LN));
+      const fu = (r0, n, at) => { const L = []; for (let k = 0; k < n; k++) { const q = new THREE.SphereGeometry(r0 * (0.9 + 0.2 * ((k * 7) % 5) / 5), 9, 7), p = at(k / n); q.translate(p[0], p[1], p[2]); L.push(q.toNonIndexed()); } return mergeGeos(L, ['position', 'normal']); };
+      g.add(tm(fu(0.028, 30, (t) => [Math.cos(t * Math.PI * 2) * H * 1.07, 0.004 * Math.sin(t * 40), Math.sin(t * Math.PI * 2) * H * 1.07]), '#fbfaf4', 0, 0, 0, LN * 0.6));
+      g.add(tm(fu(0.022, 14, (t) => { const y = 1 - 2 * t, q = Math.sqrt(Math.max(0, 1 - y * y)), an = t * 34; return [1.03 * H + Math.cos(an) * q * 0.018, 0.62 * H + y * 0.018, Math.sin(an) * q * 0.018]; }), '#fbfaf4', 0, 0, 0, LN * 0.6));
       break; }
     case 'reindeer': {   // トナカイ: 茶色のカチューシャ + 枝分かれの角 + 赤い鼻
       band('#6a4428');
@@ -1288,7 +1308,7 @@ function buildCostume(head, body, a, R, f, cos, skinC, D) {
         g.add(tm(new THREE.CylinderGeometry(0.011, 0.015, 0.16, 8), '#8a5a30', 0, 0.08, 0, LN));
         [[0.05, 0.6], [0.11, -0.7], [0.14, 0.5]].forEach(([y, rz]) => { const br = tm(new THREE.CylinderGeometry(0.008, 0.01, 0.07, 6), '#8a5a30', Math.sin(rz) * 0.03, y + 0.03, 0, LN); br.rotation.z = -rz; g.add(br); });
         const ear = tm(new THREE.SphereGeometry(0.03, 10, 8), '#8a5a30', -s * 0.03, -0.02, 0, LN); ear.scale.set(1.5, 0.6, 0.5); g.add(ear); });
-      head.add(tm(new THREE.SphereGeometry(R * 0.13, 14, 10), '#e01818', 0, -R * 0.2, R * 1.0, LN));
+      { const np = D ? sp(D, R, 1.90, 0, R * 1.03) : new THREE.Vector3(0, -R * 0.33, R * 0.97); head.add(tm(new THREE.SphereGeometry(R * 0.105, 16, 12), '#e01818', np.x, np.y, np.z, LN)); }   // 鼻の位置に(目の間に 出ていた)
       break; }
     case 'treehat': {   // ツリーの帽子: 緑の三角 + 飾り玉 + 金の星
       const g = new THREE.Group(); g.position.set(0, top, 0); head.add(g);
@@ -1332,21 +1352,21 @@ function buildCostume(head, body, a, R, f, cos, skinC, D) {
       for (let k = 0; k < 8; k++) { const an = k / 8 * Math.PI * 2; g.add(tm(new THREE.ConeGeometry(0.018, 0.045, 6), '#e8b830', Math.cos(an) * 0.08, 0.07, Math.sin(an) * 0.08)); g.add(mesh(new THREE.SphereGeometry(0.009, 8, 6), bm(['#e0203a', '#2a8ae0', '#2ac860'][k % 3]), Math.cos(an) * 0.086, 0.025, Math.sin(an) * 0.086)); }
       break; }
   }
-  const ex = R * 0.29, ez = R * 0.97 + 0.014;
+  const ex = R * 0.385, ez = R * 0.965 + 0.006, EY = -R * 0.15, temple = (s, col) => { const p0 = new THREE.Vector3(s * (ex + R * 0.2), EY + R * 0.06, ez - R * 0.08), p1 = new THREE.Vector3(s * R * 1.12, EY + R * 0.08, R * 0.1), d = p1.clone().sub(p0), t = mesh(new THREE.BoxGeometry(0.005, 0.005, d.length()), bm(col)); t.position.copy(p0).addScaledVector(d, 0.5); t.lookAt(t.position.clone().add(d)); head.add(t); };   // 目の位置(ふだんのメガネと同じ)
   switch (c.face) {
     case 'nosegl': {   // 鼻メガネ: 黒ぶち + 大きな鼻 + ふさふさの ひげ
-      [-1, 1].forEach((s) => { const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 0.21, 0.008, 6, 22), bm('#141414')); rim.position.set(ex * s, -R * 0.02, ez); head.add(rim);
-        const tp = mesh(new THREE.BoxGeometry(0.005, 0.005, R * 0.8), bm('#141414'), s * R * 0.52, 0, R * 0.55); tp.rotation.y = s * 0.25; head.add(tp); });
-      head.add(mesh(new THREE.BoxGeometry(R * 0.16, 0.006, 0.006), bm('#141414'), 0, 0, ez + 0.002));
-      const nose = tm(new THREE.SphereGeometry(R * 0.16, 14, 10), shade(skinC, 0.95), 0, -R * 0.2, R * 1.04, LN); nose.scale.set(0.9, 1.2, 1.1); head.add(nose);
-      [-1, 1].forEach((s) => { const mu = tm(new THREE.CapsuleGeometry(0.014, 0.05, 4, 8), '#1e1612', s * 0.032, -R * 0.38, R * 0.98, LN); mu.rotation.z = s * 1.25; head.add(mu); });
+      [-1, 1].forEach((s) => { const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 0.21, 0.008, 6, 22), bm('#141414')); rim.position.set(ex * s, EY, ez); rim.rotation.y = s * 0.3; head.add(rim);
+        temple(s, '#141414'); });
+      head.add(mesh(new THREE.BoxGeometry(R * 0.16, 0.006, 0.006), bm('#141414'), 0, EY + R * 0.03, ez + R * 0.03));
+      const nose = tm(new THREE.SphereGeometry(R * 0.16, 14, 10), shade(skinC, 0.95), 0, -R * 0.34, R * 0.99, LN); nose.scale.set(0.9, 1.2, 1.1); head.add(nose);
+      [-1, 1].forEach((s) => { const mu = tm(new THREE.CapsuleGeometry(0.014, 0.05, 4, 8), '#1e1612', s * 0.034, -R * 0.52, R * 0.9, LN); mu.rotation.z = s * 1.25; head.add(mu); });
       break; }
     case 'starglass': case 'heartglass': {   // 星メガネ・ハートメガネ(パーティー用)
       const star = c.face === 'starglass', col = star ? '#ffd23b' : '#ff4a8a';
       [-1, 1].forEach((s) => {
-        const fr = mesh(new THREE.ExtrudeGeometry(star ? starShape(R * 0.34) : heartShape(R * 0.32), { depth: 0.006, bevelEnabled: false }), bm(col), ex * s * 1.15, -R * 0.02 + (star ? 0 : R * 0.04), ez - 0.004); head.add(fr);
-        const ln = mesh(new THREE.ShapeGeometry(star ? starShape(R * 0.22) : heartShape(R * 0.2)), new THREE.MeshBasicMaterial({ color: star ? '#3a2a6a' : '#5a1030', transparent: true, opacity: 0.7 }), ex * s * 1.15, -R * 0.02 + (star ? 0 : R * 0.04), ez + 0.004); head.add(ln);
-        const tp = mesh(new THREE.BoxGeometry(0.005, 0.005, R * 0.8), bm(col), s * R * 0.55, 0, R * 0.55); tp.rotation.y = s * 0.25; head.add(tp); });
+        const fr = mesh(new THREE.ExtrudeGeometry(star ? starShape(R * 0.34) : heartShape(R * 0.32), { depth: 0.006, bevelEnabled: false }), bm(col), ex * s, EY + (star ? 0 : R * 0.02), ez - 0.004); fr.rotation.y = s * 0.3; head.add(fr);
+        const ln = mesh(new THREE.ShapeGeometry(star ? starShape(R * 0.22) : heartShape(R * 0.2)), new THREE.MeshBasicMaterial({ color: star ? '#3a2a6a' : '#5a1030', transparent: true, opacity: 0.7 }), ex * s + s * 0.0025, EY + (star ? 0 : R * 0.02), ez + 0.005); ln.rotation.y = s * 0.3; head.add(ln);
+        temple(s, col); });
       break; }
   }
   if (c.body === 'sash') {   // たすき「本日の主役」: 右肩から左の腰へ
@@ -1410,9 +1430,7 @@ function buildAcc(head, body, a, R, f) {
     case 'band': { const HR = head.userData.hairR || R * 1.12, holder = new THREE.Group(); holder.rotation.x = -0.32; holder.position.set(0, R * 0.05, -R * 0.02);   // カチューシャ: 耳から耳へ、前髪の うしろを通す
       const arc = new THREE.Mesh(new THREE.TorusGeometry(HR * 1.03, 0.0125, 8, 36, Math.PI), toon(AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor))); arc.scale.z = 2.0; arc.add(outlineOf(arc.geometry, 0.002, '#' + arc.material.color.getHexString())); holder.add(arc); head.add(holder); break; }
     case 'ribbon': { const HR = head.userData.hairR || R * 1.12, g = new THREE.Group(); g.position.set(HR * 0.7, HR * 0.78, HR * 0.08); g.rotation.set(0, 0.55, -0.6);   // リボン: 頭の右上(前から見える)
-      const rc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor);
-      [-1, 1].forEach((s2) => { const w = tm(new THREE.ConeGeometry(0.05, 0.085, 4), rc, s2 * 0.038, 0, 0, 0.003); w.rotation.z = s2 * Math.PI / 2; w.scale.z = 0.5; g.add(w); });
-      g.add(tm(new THREE.SphereGeometry(0.018, 8, 6), shade(rc, 0.85))); head.add(g); break; }
+      g.position.set(HR * 0.62, HR * 0.82, HR * 0.14); g.rotation.set(-0.35, 0.45, -0.5); g.add(bowMesh(AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), 1.4)); head.add(g); break; }
   }
   if (a.special === 'ai') {   // アイちゃんの目印: 前髪に「×」にとめた ヘアピン2本(どの服・小物でも いつも同じ所に)
     const HR = head.userData.hairR || R * 1.12, g = new THREE.Group();
@@ -1515,32 +1533,27 @@ function buildAcc(head, body, a, R, f) {
   if (a.owner) {
     const Rh = f ? R * 1.2 : R;   // 女性は髪がふくらんでいるので、頭の飾りを ひとまわり大きく(髪にうもれないように)
     switch (a.head) {
-      case 'hachimaki': case 'nejiri': { const Rb = f ? R * 0.98 : R, up = a.special === 'nobu' ? 0.07 : 0, tlt = a.special === 'nobu' ? 0.06 : 0.15;   // 大将ノブ: おでこを出した髪なので 少し上に巻く(まゆを隠さない)
-        const band = tm(new THREE.TorusGeometry(Rb * (a.special === 'nobu' ? (a.face === 'long' ? 0.97 : a.face === 'tall' ? 0.97 : 0.995) : 1.03), a.head === 'nejiri' ? 0.02 : 0.016, 8, 36), a.headColor || '#f6f4ee', 0, Rb * (0.3 + up), 0, 0.003); band.rotation.x = Math.PI / 2 + tlt; if (a.special === 'nobu') band.scale.x = a.face === 'long' ? 0.93 : a.face === 'tall' ? 0.92 : 0.955; head.add(band);   // 大将ノブ: 面長のときは横はばが せまいので 横を しぼる(浮かないように)。卵型は ほぼ そのまま(しぼると髪に うまる 11-22)
-        if (a.head === 'nejiri') for (let k = 0; k < 24; k++) { const ang = k / 24 * Math.PI * 2; head.add(tm(new THREE.BoxGeometry(0.006, 0.03, 0.01), '#2a3a6a', Math.sin(ang) * Rb * 1.04, Rb * (0.3 + up) + Math.cos(ang) * Rb * tlt * 0.98, Math.cos(ang) * Rb * 1.04)); }
-        const knot = tm(new THREE.SphereGeometry(0.025, 8, 6), a.headColor || '#f6f4ee', 0, Rb * (0.25 + up), -Rb * 1.02, 0.003); head.add(knot);
-        [-1, 1].forEach((s) => { const tl = tm(new THREE.BoxGeometry(0.03, 0.09, 0.006), a.headColor || '#f6f4ee', s * 0.03, Rb * (0.12 + up), -Rb * 1.04); tl.rotation.z = s * 0.4; head.add(tl); });
+      case 'hachimaki': case 'nejiri': { const nb = a.special === 'nobu', Rb = f ? R * 0.98 : R, up = nb ? 0.07 : 0.12, tlt = nb ? 0.06 : 0.1, hc = a.headColor || '#f6f4ee';   // まゆを 隠さない高さに巻く(12-29 お客さん・女将も 少し上へ)
+        const rr = Rb * (nb ? (a.face === 'long' ? 0.97 : a.face === 'tall' ? 0.97 : 0.995) : 1.04), hold = new THREE.Group(); hold.position.y = Rb * (0.3 + up); hold.rotation.x = Math.PI / 2 + tlt; if (nb) hold.scale.x = a.face === 'long' ? 0.93 : a.face === 'tall' ? 0.92 : 0.955; head.add(hold);   // 大将ノブ: 面長のときは横はばが せまいので 横を しぼる(浮かないように)
+        if (a.head === 'nejiri') [[hc, 0], ['#3a4f8e', Math.PI]].forEach(([c, ph]) => { const L = []; for (let k = 0; k < 168; k++) { const an = k / 168 * Math.PI * 2, q = an * 15 + ph; L.push(new THREE.Vector3(Math.cos(an) * (rr + Math.cos(q) * 0.0085), Math.sin(an) * (rr + Math.cos(q) * 0.0085), Math.sin(q) * 0.0085)); } hold.add(tm(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L, true), 168, 0.0125, 6, true), c, 0, 0, 0, c === hc ? 0.002 : 0)); });   // 白と紺の布を ねじり合わせる
+        else { const bg = new THREE.TorusGeometry(rr, 0.0105, 8, 44); bg.scale(1, 1, 1.75); hold.add(tm(bg, hc, 0, 0, 0, 0.003)); }
+        const bz = -(f ? rr * 0.86 : rr + 0.008), by = Rb * (0.3 + up) + Math.sin(tlt) * rr, kn = tm(new THREE.SphereGeometry(0.021, 12, 9), hc, 0, by, bz, 0.002); kn.scale.set(1.2, 0.9, 0.8); head.add(kn);
+        [-1, 1].forEach((d) => { const tl = tm(new THREE.SphereGeometry(0.045, 12, 8), hc, d * 0.034, by - 0.04, bz - 0.005, 0.002); tl.scale.set(0.42, 1.1, 0.13); tl.rotation.z = d * 0.55; head.add(tl); });
         break; }
-      case 'tenugui': { const c = tm(new THREE.SphereGeometry(Rh * 1.1, 26, 14, 0, Math.PI * 2, 0, 1.2), '#2a3a6a', 0, 0, 0, 0.003); c.rotation.x = -0.25; head.add(c); regHat(head, c, { kind: 'dome', r: Rh * 1.1, sy: 1, th: 1.2 });
-        for (let k = 0; k < 10; k++) head.add(tm(new THREE.SphereGeometry(0.01, 6, 5), '#f6f4ee', Math.sin(k * 1.9) * Rh * 0.6, Rh * 0.8 + Math.cos(k * 2.3) * Rh * 0.1, Math.cos(k * 1.9) * Rh * 0.5));
-        head.add(tm(new THREE.SphereGeometry(0.025, 8, 6), '#2a3a6a', 0, Rh * 0.35, -Rh * 1.02, 0.003)); break; }
+      case 'tenugui': clothCap(head, R, '#2a3a6a', '#f4f1e8', 0.0085, 6); break;   // 豆しぼり
       case 'itamae': { const c = tm(new THREE.CylinderGeometry(Rh * 0.95, Rh * 1.0, Rh * 0.9, 24), '#f6f4ee', 0, Rh * 0.8, -Rh * 0.05, 0.003); head.add(c); regHat(head, c, { kind: 'cyl', r: Rh * 0.95, h: Rh * 0.9 }); break; }
-      case 'kanzashi': { const g = new THREE.Group(); g.position.set(Rh * 0.42, Rh * 0.74, -Rh * 0.5); g.rotation.z = -0.9; g.scale.setScalar(1.5);   // かんざし: 金の棒 + 赤い玉 + 下がる飾り
-        g.add(tm(new THREE.CylinderGeometry(0.005, 0.005, Rh * 1.1, 6), '#d8b04a', 0, 0, 0)); g.add(tm(new THREE.SphereGeometry(Rh * 0.13, 12, 10), '#d8304a', 0, Rh * 0.55, 0, 0.002));
-        for (let k = 0; k < 5; k++) { const an = k / 5 * Math.PI * 2; g.add(tm(new THREE.SphereGeometry(Rh * 0.07, 8, 6), '#f6a8c0', Math.cos(an) * Rh * 0.13, Rh * 0.55 + Math.sin(an) * Rh * 0.13, Rh * 0.06)); }
-        [-1, 1].forEach((s2) => { g.add(tm(new THREE.CylinderGeometry(0.0015, 0.0015, Rh * 0.35, 4), '#d8b04a', s2 * Rh * 0.08, Rh * 0.32, Rh * 0.05)); g.add(tm(new THREE.SphereGeometry(Rh * 0.045, 8, 6), '#f2d64a', s2 * Rh * 0.08, Rh * 0.14, Rh * 0.05)); });
-        head.add(g); break; }
+      case 'kanzashi': { const HR = head.userData.hairR || R * 1.12, dr = new THREE.Vector3(0.74, 0.6, 0.3).normalize(), g = new THREE.Group(); g.position.copy(dr).multiplyScalar(HR * 1.02); g.lookAt(g.position.clone().add(dr)); g.scale.setScalar(1.45); head.add(g);   // かんざし: 髪に さした 花 + 金の軸 + ゆれる 飾り(前は 頭から はなれて 浮いていた)
+        const st = tm(new THREE.CylinderGeometry(0.0035, 0.0035, 0.15, 8), '#d8b04a', -0.012, 0.028, 0.006); st.rotation.z = 0.9; g.add(st);
+        [['#e0405a', 0.021, 0.026, 0], ['#f6a8c0', 0.014, 0.014, 0.008]].forEach(([c, rr, d, z]) => { const L = []; for (let k = 0; k < 6; k++) { const an = k / 6 * Math.PI * 2 + z * 60, q = new THREE.SphereGeometry(rr, 10, 7); q.scale(1, 0.72, 0.42); q.rotateZ(an); q.translate(Math.cos(an) * d, Math.sin(an) * d, z + 0.006); L.push(q.toNonIndexed()); } g.add(tm(mergeGeos(L, ['position', 'normal']), c, 0, 0, 0)); });
+        g.add(tm(new THREE.SphereGeometry(0.0085, 10, 8), '#f2d64a', 0, 0, 0.022));
+        const hg = new THREE.Group(); g.add(hg); hg.quaternion.copy(g.quaternion).invert(); [-0.012, 0.004, 0.02].forEach((x, k) => { const L = 0.05 + (k % 2) * 0.014; hg.add(tm(new THREE.CylinderGeometry(0.0013, 0.0013, L, 4), '#d8b04a', x + 0.012, -0.022 - L / 2, 0.012)); hg.add(tm(new THREE.SphereGeometry(0.0072, 8, 6), k % 2 ? '#f6a8c0' : '#f2d64a', x + 0.012, -0.024 - L, 0.012)); }); break; }
       case 'flower': { const g = new THREE.Group(); g.position.set(Rh * 0.78, Rh * 0.52, Rh * 0.28); g.rotation.y = 1.0; g.scale.setScalar(1.45);   // 花の髪かざり(耳の上)
         for (let k = 0; k < 5; k++) { const an = k / 5 * Math.PI * 2; const pt = tm(new THREE.SphereGeometry(Rh * 0.13, 12, 8), '#f28aa8', Math.cos(an) * Rh * 0.15, Math.sin(an) * Rh * 0.15, 0, 0.002); pt.scale.z = 0.45; g.add(pt); }
         g.add(tm(new THREE.SphereGeometry(Rh * 0.09, 10, 8), '#f6d64a', 0, 0, Rh * 0.04)); head.add(g); break; }
-      case 'sankaku': { const c = tm(new THREE.SphereGeometry(Rh * 1.1, 26, 14, 0, Math.PI * 2, 0, 1.25), '#fbf4f0', 0, 0, 0, 0.003); c.rotation.x = -0.22; head.add(c); regHat(head, c, { kind: 'dome', r: Rh * 1.1, sy: 1, th: 1.25 });   // 三角巾(白にピンクの水玉)
-        for (let k = 0; k < 18; k++) { const th = 0.25 + (k % 4) * 0.24, ph = k * 2.4, rr = Rh * 1.1 * 1.01; c.add(tm(new THREE.SphereGeometry(0.011, 6, 5), '#ee7a9a', Math.sin(th) * Math.cos(ph) * rr, Math.cos(th) * rr, Math.sin(th) * Math.sin(ph) * rr)); }
-        head.add(tm(new THREE.ConeGeometry(0.032, 0.085, 4), '#fbf4f0', 0, Rh * 0.22, -Rh * 1.08, 0.003)); break; }
-      case 'ribbon': { const g = new THREE.Group(); g.position.set(Rh * 0.55, Rh * 0.8, Rh * 0.05); g.rotation.set(0, 0.5, -0.55); g.scale.setScalar(1.4); [-1, 1].forEach((s2) => { const w = tm(new THREE.ConeGeometry(0.045, 0.08, 4), '#e86a8a', s2 * 0.04, 0, 0, 0.003); w.rotation.z = s2 * Math.PI / 2; g.add(w); }); g.add(tm(new THREE.SphereGeometry(0.017, 8, 6), '#c84a6a')); head.add(g); break; }
+      case 'sankaku': clothCap(head, R, '#fbf4f0', '#ee7a9a', 0.0075, 5); break;
+      case 'ribbon': { const g = bowMesh('#e86a8a', 1.35), HR = head.userData.hairR || R * 1.12; g.position.set(HR * 0.6, HR * 0.82, HR * 0.16); g.rotation.set(-0.35, 0.45, -0.5); head.add(g); break; }
       case 'band': { const holder = new THREE.Group(); holder.rotation.x = 0.3; holder.position.y = Rh * 0.02; holder.add(new THREE.Mesh(new THREE.TorusGeometry(f ? R * 1.13 : R * 1.15, 0.015, 6, 30, Math.PI), toon('#e85a7a'))); head.add(holder); break; }
-      case 'bandana': { const c = tm(new THREE.SphereGeometry(Rh * 1.1, 26, 14, 0, Math.PI * 2, 0, 1.3), '#8a1f2a', 0, 0, 0, 0.003); c.rotation.x = -0.2; head.add(c); regHat(head, c, { kind: 'dome', r: Rh * 1.1, sy: 1, th: 1.3 });
-        for (let k = 0; k < 14; k++) head.add(tm(new THREE.SphereGeometry(0.008, 6, 5), '#f6f4ee', Math.sin(k * 2.1) * Rh * 0.7, Rh * 0.7 + Math.cos(k * 1.3) * Rh * 0.15, Math.cos(k * 2.1) * Rh * 0.6));
-        head.add(tm(new THREE.ConeGeometry(0.03, 0.08, 4), '#8a1f2a', 0, Rh * 0.2, -Rh * 1.08, 0.003)); break; }
+      case 'bandana': clothCap(head, R, '#9a2430', '#f6e9d8', 0.006, 6); break;
     }
     const put2 = (geo, color) => { const m = tm(geo, color, 0, 0, 0, 0.002); body.add(m); return m; };
     if (a.apron && a.apron !== 'none') {   // 前掛け: 下の角が丸く、体に そって 曲がった布 + 腰ひも + ポケット
