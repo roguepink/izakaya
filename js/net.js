@@ -129,7 +129,14 @@ var Net = (function () {
     var self = this;
     try { if (this.es) this.es.close(); } catch (e) {}
     var es = this.es = new EventSource(this._url(''));
+    this.heard = Date.now();
+    es.addEventListener('keep-alive', function () { self.heard = Date.now(); });   // Firebase は 30秒ごとに 合図を送ってくる
+    if (!this.watch) {   // 合図が 75秒 来ない・画面に戻ってきたとき 45秒 来ていない → つなぎ直す(つながったままに見えて 止まることがある 2026-12-29)
+      this.watch = setInterval(function () { if (Date.now() - self.heard > 75000 && document.visibilityState !== 'hidden') self._listen(); }, 5000);
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'hidden' && Date.now() - self.heard > 45000) self._listen(); });
+    }
     function apply(ev, merge) {
+      self.heard = Date.now();
       var msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (!msg) return;
       if (merge) {
@@ -147,7 +154,7 @@ var Net = (function () {
     es.addEventListener('put', function (ev) { apply(ev, false); });
     es.addEventListener('patch', function (ev) { apply(ev, true); });
     es.onerror = function () {
-      if (es.readyState === 2) {   // 切れたら、少し待って つなぎなおす
+      if (es.readyState === 2 && self.es === es) {   // 切れたら、少し待って つなぎなおす
         setTimeout(function () { self._listen(); }, self.retry);
         self.retry = Math.min(self.retry * 2, 20000);
       }

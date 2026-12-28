@@ -239,7 +239,7 @@
   /* ---------------- 音(曲・決まり文句の声・合図の音) ---------------- */
   var vol = +lsGet('iz-vol', 0.6); if (!isFinite(vol) || vol < 0 || vol > 1) vol = 0.6;   // 数字でない保存データで 音がエラーになっていた(11-23)
   var audio = new Audio(); audio.preload = 'auto'; audio.crossOrigin = null;
-  var audioUnlocked = false, duck = 1;
+  var audioUnlocked = false, duck = 1, audioKey = '';   // audioKey: いま audio に入っている曲(裏の画面では 前の曲の長さで 次へ進めていた 2026-12-29)
   function setVol() { var v = Math.max(0, Math.min(1, vol * duck)); audio.volume = v; if (tvVideo) tvVideo.volume = v; ytCmd('setVolume', [Math.round(v * 100)]); }   // おしゃべり画面の間も 動画の音は そのまま(見えないだけ。音がないと 一緒に見ている感じが うすれる 11-22 ノブさん)
   function unlockAudio() {
     if (audioUnlocked) return; audioUnlocked = true;
@@ -248,7 +248,12 @@
     try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
     voicePool();
   }
-  var actx = null;
+  var actx = null, touched = false;
+  /* さわる前に 自動で入ったとき(大将の交代で 開きなおしたとき)は、iPhone では 音のじゅんびが 通っていない → 最初に さわったときに やり直す(2026-12-29) */
+  document.addEventListener('click', function () {
+    if (!touched) { touched = true; if (audioUnlocked) { audioUnlocked = false; vpool.length = 0; try { if (actx) actx.close(); } catch (e) {} actx = null; var on = audio.src && !audio.paused; if (on) { audioUnlocked = true; voicePool(); try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } else { var ks = curKey; unlockAudio(); if (ks) setTimeout(function () { curKey = ''; syncMusic(); }, 300); } } return; }
+    if (actx && actx.state === 'suspended' && document.visibilityState !== 'hidden') { try { actx.resume(); } catch (e) {} }
+  }, true);
   function ding() {
     if (DEMO || document.visibilityState === 'hidden') return;
     if (!actx) return;
@@ -391,7 +396,7 @@
       if (m.kind === 'yt') { showYT(m); }
       else if (m.kind === 'video') { showVideo(m); }
       else {
-        audio.src = m.src;
+        audio.src = m.src; audioKey = musicKey(m);
         var go = function () { try { audio.currentTime = elapsed(m); } catch (e) {} setVol(); var p = audio.play(); if (p && p.catch) p.catch(needTap); };
         if (audio.readyState >= 1) go(); else audio.addEventListener('loadedmetadata', go, { once: true });
       }
@@ -767,7 +772,7 @@
     if (OWNER_MODE) { $('ownerRow').classList.remove('hidden'); if (!SHOP.OWNER_HASH) $('ownerPass').placeholder = '(おためし中は 空のままで入れます)'; }
     $('passInput').value = lsGet('iz-pass', '');
     if (OWNER_MODE) document.body.classList.add('is-owner');
-    $('modeNote').textContent = LOCAL ? 'いまは「おためしモード」です。このスマホ(パソコン)の中だけで動きます。タブを2つ開くと2人で試せます。' : (OWNER_MODE && !SHOP.OWNER_HASH ? '大将の合言葉がまだ決まっていません(おためし中)' : '');
+    $('modeNote').textContent = LOCAL ? 'いまは「おためしモード」です。このスマホ(パソコン)の中だけで動きます。' : (OWNER_MODE && !SHOP.OWNER_HASH ? '大将の合言葉がまだ決まっていません(おためし中)' : '');
     if (OWNER_MODE) $('modeNote').textContent += (OWNER_MODE ? ' その回のマスターは、ノブさんから聞いた合言葉で入れます。' : '');
     drawFace2D($('meFace'), myAvatar());
     // 合言葉がいらない店なら、すぐ店の様子を読みこむ(営業中かどうか・予約を見るため)
@@ -1347,15 +1352,19 @@
       if (!wt || wt.uid !== whMode.uid) { toast('相手がいなくなったので、こそっと話を終えました', 2400); setWhisper(null); return false; }
       lastSent = Date.now(); typingMark(false);
       msg.wh = 1; msg.to = wt.seat; msg.toUid = wt.uid;
-      net.push('chat', msg);
+      net.push('chat', msg).catch(function () { unsent(t); });
       return true;
     }
     lastSent = Date.now(); typingMark(false);
     var to = replyPick && t.indexOf(replyPick.call) === 0 && (replyPick.seat === 'owner' || nameOfSeat(replyPick.seat)) ? replyPick.seat : addressee(t);
     replyPick = null;
     if (to !== null && to !== msg.seat) msg.to = to;
-    net.push('chat', msg);
+    net.push('chat', msg).catch(function () { unsent(t); });
     return true;
+  }
+  function unsent(t) {   // 電波が切れて 届かなかった → 書いた文を 入力欄に戻す(だまって消えていた 2026-12-29)
+    var el = $('chatInput'); if (el && !el.value) { el.value = t; growInput(); }
+    toast('電波が弱くて 届きませんでした。もう一度 送ってください', 3600);
   }
   /* その人あてに書く: 入力欄の頭に「〇〇さん、」を入れる(前に別の人あてが入っていれば入れかえる)。みんなにも だれあてか分かる */
   function nameOfSeat(k) {
@@ -2086,7 +2095,7 @@
         if ((tree.orders || {})[key]) { net.remove('orders/' + key); toast('注文を取り消しました', 1500); }
         else toast('もう出てきたので、取り消せません(食べ終わると、また頼めます)', 2400);
       });
-    });
+    }).catch(function () { delete pendOrd[key]; toast('電波が弱くて 注文が届きませんでした。もう一度 お願いします', 3600); });
     event({ type: 'order', seat: mySeat, item: id });
   }
   var clearedAt = {};   // 下げた物(返事が来るまで 毎秒 下げ直さないように)
@@ -2107,7 +2116,7 @@
     }
     var k = net.newKey();
     pendServe[k] = { seat: seat, drink: isDrink, t: Date.now() };
-    net.set('tables/' + seat + '/' + k, { id: id, at: TS });
+    net.set('tables/' + seat + '/' + k, { id: id, at: TS }).catch(function () { delete pendServe[k]; if (orderKey) delete autoServed[orderKey]; toast('電波が弱くて 出せませんでした。もう一度 お願いします', 3000); });
     if (orderKey) net.remove('orders/' + orderKey);
     event({ type: 'serve', seat: seat, item: id, svc: !orderKey && OWNER_MODE ? 1 : 0 });   // 注文なしで大将が出した = サービス
   }
@@ -2160,7 +2169,7 @@
     else if (m.kind === 'yt' && m.ended === musicKey(m) && elapsed(m) > 5) advance(musicKey(m));   // だれかの画面で「終わった」
     else if (m.kind === 'yt' && elapsed(m) > 12 * 60) advance(musicKey(m));
     else if (m.kind === 'video') { if (tvVideo && isFinite(tvVideo.duration) && tvVideo.duration > 0 && elapsed(m) > tvVideo.duration + 4) advance(musicKey(m)); else if (elapsed(m) > 30 * 60) advance(musicKey(m)); }
-    else if (m.kind !== 'yt' && audio.src && isFinite(audio.duration) && audio.duration > 0 && elapsed(m) > audio.duration + 4) advance(musicKey(m));
+    else if (m.kind !== 'yt' && audioKey === musicKey(m) && isFinite(audio.duration) && audio.duration > 0 && elapsed(m) > audio.duration + 4) advance(musicKey(m));
     // ラストオーダーと閉店(おためしモードでは時間で閉めない)
     if (LOCAL) return;
     var s = status(n);
@@ -2168,7 +2177,8 @@
       net.update('state', { lastCallFor: s.key + '@' + s.end });
       event({ type: 'phrase', id: 'lastcall', seat: 'owner' });
     }
-    if (s.phase === 'open') { if (st.openFor !== s.key || st.openEnd !== s.end) net.update('state', { openFor: s.key, openEnd: s.end }); }   // 延長・取り消しでも 閉める時刻を合わせる
+    if (s.phase === 'open') { if (st.openFor && st.openFor !== s.key && st.openEnd && n >= st.openEnd && st.closedFor !== st.openFor && closingFor !== st.openFor) { closingFor = st.openFor; closeStale(st, true); }   // 前の回を だれも閉めないまま 次の回になった → 先に片づける(前の会話や料理が残っていた 2026-12-29)
+      if (st.openFor !== s.key || st.openEnd !== s.end) net.update('state', { openFor: s.key, openEnd: s.end }); }   // 延長・取り消しでも 閉める時刻を合わせる
     else if (st.openFor && st.openEnd && n >= st.openEnd && st.closedFor !== st.openFor && closingFor !== st.openFor) {
       closingFor = st.openFor;
       if (n - st.openEnd > 30 * MIN || joinAt > st.openEnd) closeStale(st); else closeShop();   // 終わったあとに来た人は 前の回の片づけだけ(閉店の画面で追い出されていた 11-24 点検)   // 前の回を だれも閉めていなかった(閉店の時に だれもいなかった)
@@ -2182,12 +2192,21 @@
     event({ type: 'phrase', id: 'oyasumi', seat: 'owner' });
     net.update('state', { closedAt: TS, closedFor: st.openFor || 'manual', forceUntil: null, forceFrom: null, forceLen: null, ext: null, live: null, seatN: null, baton: null, boss: null });   // 看板の名前・延長・席の数は その回だけ(雰囲気は 次の回にも引き継ぐ。ノブさん 11-23)
     var cf = st.openFor || 'manual';
-    setTimeout(function () { var s2 = tree.state || {}; if (s2.closedFor !== cf || status(now()).phase === 'open') return; ['chat', 'orders', 'tables', 'seats', 'queue', 'members'].forEach(function (p) { net.remove(p); }); }, 6000);   // その間に また開けたときは 消さない(新しい回の人まで消していた 11-24 点検)
+    setTimeout(function () { var s2 = tree.state || {}; if (s2.closedFor !== cf || status(now()).phase === 'open') return; sweepBefore(s2.closedAt || now()); }, 6000);   // その間に また開けたときは 消さない(新しい回の人まで消していた 11-24 点検)
   }
   /* 前の回の あと片づけだけ(11-24 点検: 次の回の開店前に入った人が 古い回を閉めると「今夜は早じまい」に見えて 今夜の回が開かなかった)。
      閉めた時刻は 前の回の終わりにする。閉店の声は出さない。今いる人は 消さない */
-  function closeStale(st) {
-    net.update('state', { closedAt: st.openEnd, closedFor: st.openFor, forceUntil: null, forceFrom: null, forceLen: null, ext: null, live: null, seatN: null, baton: null, boss: null });
+  /* 閉店の片づけ: 閉店より前のものだけ 消す(閉店してすぐ 入り直した人まで 席から消していた 2026-12-29) */
+  function sweepBefore(t) {
+    var ms = tree.members || {}, ss = tree.seats || {}, tb = tree.tables || {}, stay = {};
+    Object.keys(ms).forEach(function (u) { if ((ms[u] || {}).at > t) stay[u] = 1; else net.remove('members/' + u); });
+    Object.keys(ss).forEach(function (k) { if (ss[k] && !stay[ss[k]]) net.remove('seats/' + k); });
+    Object.keys(tb).forEach(function (k) { if (!stay[ss[k]]) net.remove('tables/' + k); });
+    ['chat', 'orders', 'queue'].forEach(function (p) { var o = tree[p] || {}; Object.keys(o).forEach(function (k) { if (!((o[k] || {}).at > t)) net.remove(p + '/' + k); }); });
+  }
+  function closeStale(st, next) {
+    if (next) net.update('state', { closedFor: st.openFor, ext: null, live: null, seatN: null, baton: null, boss: null });
+    else net.update('state', { closedAt: st.openEnd, closedFor: st.openFor, forceUntil: null, forceFrom: null, forceLen: null, ext: null, live: null, seatN: null, baton: null, boss: null });
     ['chat', 'orders', 'tables', 'queue'].forEach(function (p) { net.remove(p); });
     var ms = tree.members || {}, ss = tree.seats || {};
     Object.keys(ms).forEach(function (u) { if (u !== ME.uid && !((ms[u] || {}).seen > st.openEnd)) net.remove('members/' + u); });
@@ -3705,6 +3724,12 @@
     else go();
   };
   $('rsBack').onclick = function () { $('reserve').classList.add('hidden'); $('entrance').classList.remove('hidden'); };
+  var rsBusy = 0, rsSeen = '';
+  function rsFail() { rsBusy = 0; toast('電波が弱いようです。もう一度 押してください', 2800); }
+  setInterval(function () {   // 予約の画面を開いている間に ほかの人が予約したら 表を直す
+    if ($('reserve').classList.contains('hidden')) return;
+    var k = JSON.stringify(tree.reservations || {}); if (k !== rsSeen) { rsSeen = k; renderReserve(); }
+  }, 1000);
   function renderReserve() {
     var s = reserveSession(), n = now(), html = '';
     var me = myAvatar();
@@ -3732,12 +3757,17 @@
         var k = b.getAttribute('data-k'), i = +b.getAttribute('data-i');
         var cur = ((tree.reservations || {})[k] || {})[i];
         if (cur && cur.uid !== ME.uid) { toast('その席は予約ずみです'); return; }
-        if (cur) { net.remove('reservations/' + k + '/' + i).then(renderReserve); toast('予約を取り消しました'); return; }
+        if (rsBusy) return;
+        if (cur) { if (!confirm((i + 1) + '番の席の予約を 取り消しますか?')) return; rsBusy = 1; net.remove('reservations/' + k + '/' + i).then(function () { rsBusy = 0; toast('予約を取り消しました'); renderReserve(); }).catch(rsFail); return; }
         if (seatUid(i) && fresh(members()[seatUid(i)])) { toast('その席には、いまお客さんがいます'); return; }
         var mine = (tree.reservations || {})[k] || {};
         for (var j = 0; j < N; j++) if (mine[j] && mine[j].uid === ME.uid) { toast('1回に予約できるのは1席です'); return; }
-        net.set('reservations/' + k + '/' + i, { uid: ME.uid, name: ME.name, avatar: myAvatar(), at: TS }).then(renderReserve);
-        toast((i + 1) + '番の席を予約しました。来店すると その席にご案内します', 2600);
+        rsBusy = 1;
+        net.claim('reservations/' + k + '/' + i, { uid: ME.uid, name: ME.name, avatar: myAvatar(), at: TS }).then(function (ok) {   // 取れたと分かってから 知らせる(2人とも「予約しました」になっていた 2026-12-29)
+          rsBusy = 0;
+          toast(ok === false ? 'ほかの人が 先に予約しました。別の席を えらんでください' : (i + 1) + '番の席を予約しました。来店すると その席にご案内します', 2800);
+          setTimeout(renderReserve, 300); renderReserve();
+        }).catch(rsFail);
       };
     });
   }
