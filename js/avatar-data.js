@@ -146,6 +146,33 @@ var AVATAR = {
       { name: '職人さん', skin: 2, face: 'egg', hair: 'bun', bangs: 'seethrough', hairColor: 0, eyes: 'round', brows: 'natural', mouth: 'soft', lip: 4, cheek: 1, top: 'work', topColor: 3, acc: 'none' }
     ]
   },
+  /* 服のセット(顔と髪は そのままで、服・色・小物を いっぺんに変える。「かんたん」で選ぶ 2026-12-29) */
+  SETS: {
+    m: [
+      { name: '仕事帰り', top: 'suit', topColor: 0, acc: 'none' },
+      { name: 'ネクタイなし', top: 'suitopen', topColor: 10, acc: 'thin' },
+      { name: 'カフェ', top: 'knit', topColor: 9, acc: 'glasses' },
+      { name: '休みの日', top: 'tee', topColor: 2, acc: 'cap', accColor: 0 },
+      { name: '黒ジャケット', top: 'jacket', topColor: 1, acc: 'sun' },
+      { name: 'ゴルフ帰り', top: 'polo', topColor: 7, acc: 'cap', accColor: 2 },
+      { name: '冬のニット', top: 'knit', topColor: 4, acc: 'beanie', accColor: 5 },
+      { name: 'デニム', top: 'denim', topColor: 0, acc: 'neck_tag' },
+      { name: '現場帰り', top: 'work', topColor: 10, acc: 'none' },
+      { name: 'のんびり', top: 'hoodie', topColor: 12, acc: 'none' }
+    ],
+    f: [
+      { name: '仕事帰り', top: 'office', topColor: 0, acc: 'necklace' },
+      { name: 'おでかけ', top: 'onepiece', topColor: 8, acc: 'ear_pearl' },
+      { name: 'きれいめ', top: 'blouse', topColor: 2, acc: 'neck_pearl' },
+      { name: 'ほっこり', top: 'knit', topColor: 9, acc: 'beret', accColor: 3 },
+      { name: 'ふんわり', top: 'cardigan', topColor: 8, acc: 'ear_flower' },
+      { name: 'キリッと', top: 'pantsuit', topColor: 1, acc: 'earring' },
+      { name: '休みの日', top: 'hoodie', topColor: 7, acc: 'cap', accColor: 2 },
+      { name: '冬のニット', top: 'knit', topColor: 3, acc: 'beanie', accColor: 9 },
+      { name: 'デニム', top: 'denim', topColor: 7, acc: 'band', accColor: 3 },
+      { name: '元気', top: 'tee', topColor: 13, acc: 'ribbon', accColor: 3 }
+    ]
+  },
   /* 大将(ノブさん)のはじめのアバター。あとで VRoid で作った本人そっくりのアバターに差しかえられるようにする */
   OWNER: { owner: true, sex: 'm', skin: 3, face: 'square', hair: 'short', bangs: 'short', hairColor: 0, eyes: 'sharp', brows: 'thick', mouth: 'grin', beard: 'stubble',
            top: 'happi', topColor: 0, head: 'hachimaki', apron: 'navy', size: 1.06, voice: 0 },

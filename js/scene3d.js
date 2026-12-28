@@ -1161,13 +1161,16 @@ function buildAvatar(raw, opt = {}) {
       const mat = () => toon(skc, skMap);
       /* 11-22 作り直し(ノブさん「スカートのところに服が出てたり 透けてる」): 前は 腰の輪が 胴と同じ太さで 服が横から つき出ていた・ひざの上が 大きな玉で すき間から ももが見えた。
          いまは ① 腰の輪を 胴より太く(服が出ない)② もも2本ぶんの 布(つつ)を 腰から ひざまで つなげる ③ ひざの前に 短い すそ */
-      { const W2 = 0.098, z0 = 0.0, z1 = 0.292, rr = 0.08, sh = new THREE.Shape();   // ひざの上の布: 角の丸い 1枚の板(上から見た形)を 少し厚くして ふちを丸める
-        sh.moveTo(-W2 + rr, -z0); sh.lineTo(W2 - rr, -z0); sh.quadraticCurveTo(W2, -z0, W2, -z0 - rr); sh.lineTo(W2, -z1 + rr); sh.quadraticCurveTo(W2, -z1, W2 - rr, -z1);
-        sh.lineTo(-W2 + rr, -z1); sh.quadraticCurveTo(-W2, -z1, -W2, -z1 + rr); sh.lineTo(-W2, -z0 - rr); sh.quadraticCurveTo(-W2, -z0, -W2 + rr, -z0);
-        let lg = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.046, bevelSize: 0.046, bevelSegments: 5, curveSegments: 8 }); lg.rotateX(-Math.PI / 2);
-        { const q = lg.attributes.position; for (let i = 0; i < q.count; i++) { const zz = q.getZ(i), k = Math.max(0, Math.min(1, (zz - 0.1) / 0.24)); q.setY(i, q.getY(i) - 0.012 * k * k - (q.getY(i) < 0.0 && zz > 0.22 ? 0.034 * k : 0)); q.setX(i, q.getX(i) * (1 - 0.04 * k)); } }   // ひざへ向かって 少し下がり、前のすそは 少し たれる
-        if (!def.skirtTex) lg = weld(lg);
-        const lap = new THREE.Mesh(lg, mat()); lap.position.set(0, 0.012, 0); lap.add(outlineOf(lg, LN)); body.add(lap); }
+      /* 12-29 作り直し: 腰 → もも → ひざで 下へ曲がる 1本の布の つつ(前は 板を ふくらませた形で、すそが ぎざぎざに 見えた) */
+      { const KEY = [[-0.03, 0.028, 0, 0.118, 0.05], [0.06, 0.034, 0, 0.136, 0.057], [0.17, 0.034, 0.05, 0.136, 0.057], [0.243, 0.022, 0.5, 0.135, 0.058], [0.281, -0.02, 1.15, 0.137, 0.059], [0.291, -0.075, 1.5, 0.143, 0.063]], NU = 30, NV = 15, pos = [], uv = [], idx = [];
+        const cr = [0, 1, 2, 3, 4].map((d) => new THREE.CatmullRomCurve3(KEY.map((q, n) => new THREE.Vector3(n, q[d], 0)))), at = (d, t) => cr[d].getPoint(t).y;
+        const row = (z, y, ph, w, h, v) => { for (let u = 0; u <= NU; u++) { const an = u / NU * Math.PI * 2, c = Math.cos(an), sn = Math.sin(an), X = Math.sign(c) * Math.pow(Math.abs(c), 0.78) * w, N = Math.sign(sn) * Math.pow(Math.abs(sn), 0.78) * h, dip = v > 0.35 && sn > 0 ? 0.007 * Math.pow(sn, 2) * Math.max(0, 1 - Math.abs(X) / 0.05) * (1 - v * 0.6) : 0; pos.push(X, y + (N - dip) * Math.cos(ph), z + (N - dip) * Math.sin(ph)); uv.push(u / NU, v); } };   // ももの間は 少しへこむ
+        for (let k = 0; k <= NV; k++) { const t = k / NV; row(at(0, t), at(1, t), at(2, t), at(3, t), at(4, t), t); }
+        const e = KEY[KEY.length - 1]; row(e[0], e[1] + 0.003, e[2], e[3] - 0.007, e[4] - 0.007, 0.98); row(e[0], e[1] + 0.03, e[2], e[3] - 0.012, e[4] - 0.012, 0.9); row(e[0], e[1] + 0.034, e[2], 0.001, 0.001, 0.9);   // すその折り返しと 内がわ
+        for (let k = 0; k < NV + 3; k++) for (let u = 0; u < NU; u++) { const a0 = k * (NU + 1) + u, c0 = a0 + NU + 1; idx.push(a0, a0 + 1, c0, a0 + 1, c0 + 1, c0); }
+        const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); lg.setIndex(idx); lg.computeVertexNormals();
+        const nn = lg.attributes.normal; for (let k = 0; k < NV + 4; k++) { const p0 = k * (NU + 1), p1 = p0 + NU, v = new THREE.Vector3(nn.getX(p0) + nn.getX(p1), nn.getY(p0) + nn.getY(p1), nn.getZ(p0) + nn.getZ(p1)).normalize(); nn.setXYZ(p0, v.x, v.y, v.z); nn.setXYZ(p1, v.x, v.y, v.z); }   // つなぎ目を なめらかに
+        const lap = new THREE.Mesh(lg, mat()); lap.add(outlineOf(lg, LN)); body.add(lap); }
       const hip = tm(new THREE.LatheGeometry([[0, -0.03], [0.12, -0.028], [0.142, -0.012], [0.149, 0.012], [0.1475, 0.04], [0.139, 0.075], [0.13, 0.082]].map((q) => new THREE.Vector2(q[0], q[1])), 32), skc, 0, 0, 0, LN); hip.scale.z = 0.74; body.add(hip);   // 腰(胴の いちばん太い所 0.14 より 太く)
     }
   }
@@ -1471,8 +1474,8 @@ function buildAcc(head, body, a, R, f) {
     }
   }
   if (!a.owner && /^ear/.test(a.acc || '')) [-1, 1].forEach((s2) => {   // イヤリング: 耳たぶから 下がる(髪の外がわ・あごの横)
-    const E = !f && head.userData.ear, x = E ? s2 * (Math.abs(E.x) + R * 0.05) : s2 * (head.userData.hairR || R * 1.1) * 0.95, y = E ? E.y - R * 0.13 : -R * 0.5, z = E ? E.z : R * 0.3;   // 男性は 本物の耳たぶに(前は 顔から 離れて 浮いていた)
-    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = s2 * 0.5; head.add(g);
+    const E = (!f || !/^(bob|shortbob|long|wave|halfup|side)$/.test(a.hair)) && head.userData.ear, x = E ? s2 * (Math.abs(E.x) + R * 0.05) : s2 * (head.userData.hairR || R * 1.1) * 1.05, y = E ? E.y - R * 0.13 : -R * 0.5, z = E ? E.z : R * 0.3;   // 男性は 本物の耳たぶに(前は 顔から 離れて 浮いていた)
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = s2 * 0.8; head.add(g);   // 髪で 耳がかくれる髪型は 髪の外がわに(半分 うもれていた)
     g.add(tm(new THREE.SphereGeometry(0.008, 8, 6), GOLD, 0, 0.012, 0));   // 耳たぶの金具
     switch (a.acc) {
       case 'earring': { const hp = tm(new THREE.TorusGeometry(0.03, 0.005, 8, 24), GOLD, 0, -0.022, 0, 0.0015); g.add(hp); break; }   // 大きな金の輪
@@ -2934,7 +2937,10 @@ function portrait(raw, size, opt) {   // opt.full: 全身(大将の「👧 ア�
   const hat = !!(raw && raw.costume && String(raw.costume).split('|')[0]);   // かぶりものが あるときは 少し引いて 上まで入れる
   const ly = hat ? 0.8 : 0.72, dist = hat ? 3.1 : 2.55;
   if (opt.full) { av.rotation.y = -0.38; ptC.position.set(0, 0.5, 4.6); ptC.lookAt(0, 0.42, 0); }
-  if (opt.bow) {   // お辞儀の姿(帰るときの画面 11-23): 腰から前へ・あごを引く・手は ももの前でそろえる。少し斜めから写して 角度が分かるように
+  if (opt.zone) {   // 着せかえの えらぶボタンの 小さな絵(2026-12-29)。顔・目もと・口もと・服・頭から胸まで
+    const Z = { head: [0.69, 2.75, -0.35], eyes: [0.63, 1.3, -0.12], mouth: [0.53, 1.0, -0.12], body: [0.26, 2.5, -0.3], bust: [0.62, 3.1, -0.3], ear: [0.56, 1.5, -0.55], neck: [0.4, 1.5, -0.1] }[opt.zone] || [0.69, 2.75, -0.3];
+    const zx = opt.zone === 'ear' ? 0.13 : 0; av.rotation.y = Z[2]; ptC.position.set(zx, Z[0] + 0.1, Z[1]); ptC.lookAt(zx, Z[0], 0);
+  } else if (opt.bow) {   // お辞儀の姿(帰るときの画面 11-23): 腰から前へ・あごを引く・手は ももの前でそろえる。少し斜めから写して 角度が分かるように
     const u = av.userData, A = opt.bowA != null ? opt.bowA : (SHOP.BYE_BOW || 0.62), az = opt.armZ != null ? opt.armZ : 0.32;
     av.rotation.y = opt.side != null ? opt.side : -0.8; u.body.rotation.x = A; u.head.rotation.x = opt.headA != null ? opt.headA : 0.3;
     [0, 1].forEach((i) => { u.arms[i].rotation.set(opt.armX != null ? opt.armX : -0.25, 0, az * (i ? -1 : 1)); if (u.fores) u.fores[i].rotation.x = -0.25; });

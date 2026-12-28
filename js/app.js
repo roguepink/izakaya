@@ -3764,11 +3764,13 @@
   var preview = null, draft = null, mkTab = 0;
   function sexLabel(x) { return x === 'f' ? '女性' : '男性'; }
   var GUEST_TABS = [
-    { name: 'おまかせ', build: function () {
+    { name: '✨ かんたん', build: function () {
       var h = '<div class="mk-sex">' + sexLabel(draft.sex) + 'のアバター <button data-resex="1">女性/男性を選びなおす</button></div>';
-      h += '<div class="mk-sec">はじめから用意してあるアバター</div><div class="presets">';
-      AVATAR.PRESETS[draft.sex].forEach(function (p, i) { h += '<button data-preset="' + i + '">' + esc(p.name) + '</button>'; });
-      return h + '</div><div class="mk-sec">ほかのタブで、顔・目・髪・服・小物を細かく直せます</div>';
+      h += '<div class="mk-sec">① まるごと選ぶ</div><div class="opts pic">';
+      AVATAR.PRESETS[draft.sex].forEach(function (p, i) { h += '<button data-preset="' + i + '">' + thumb(Object.assign({ ahoge: 'off' }, p), 'bust') + esc(p.name) + '</button>'; });
+      h += '</div><div class="mk-sec">② 服だけ着がえる(顔と髪は そのまま)</div><div class="opts pic">';
+      AVATAR.SETS[draft.sex].forEach(function (p, i) { var on = p.top === draft.top && p.topColor === draft.topColor && p.acc === draft.acc; h += '<button data-set="' + i + '" class="' + (on ? 'on' : '') + '">' + thumb(p, 'bust') + esc(p.name) + '</button>'; });
+      return h + '</div>' + opts('③ 髪型', 'hair') + swatch('④ 髪の色', 'hairColor', AVATAR.HAIR_COLOR) + swatch('⑤ 服の色', 'topColor', AVATAR.CLOTH_COLOR) + '<button class="mk-more" data-more="1">もっと細かく選ぶ(顔・目・前髪・小物・声)→</button>';
     } },
     { name: '顔', build: function () {
       var h = opts('顔の形', 'face') + opts('まゆ', 'brows') + opts('口', 'mouth');
@@ -3779,15 +3781,17 @@
     { name: '目', build: function () { return opts('目', 'eyes') + swatch('目の色', 'eyeColor', AVATAR.EYE_COLOR); } },
     { name: '髪', build: function () { return opts('髪型', 'hair') + (draft.sex === 'm' && draft.hair === 'back' ? '' : opts('前髪', 'bangs')) + opts('アホ毛', 'ahoge') + swatch('髪の色', 'hairColor', AVATAR.HAIR_COLOR); } },
     { name: '服', build: function () { return opts('服', 'top') + swatch('服の色', 'topColor', AVATAR.CLOTH_COLOR); } },
-    { name: '小物', build: function () { return opts('小物', 'acc') + (AVATAR.ACC_COLOR.indexOf(draft.acc) >= 0 ? swatch('小物の色', 'accColor', AVATAR.CLOTH_COLOR) : ''); } },
+    { name: '小物', build: function () { return accOpts() + (AVATAR.ACC_COLOR.indexOf(draft.acc) >= 0 ? swatch('小物の色', 'accColor', AVATAR.CLOTH_COLOR) : ''); } },
     { name: '体と声', build: function () { return sizeVoice(); } }
   ];
+  function ownerEasy() {
+    var h = '<div class="mk-sec">大将の着こなし</div><div class="opts pic">';
+    ownerPresets().forEach(function (p, i) { var on = p.top === draft.top && p.topColor === draft.topColor && p.head === draft.head && p.apron === draft.apron; h += '<button data-opreset="' + i + '" class="' + (on ? 'on' : '') + '">' + thumb(p, 'bust') + esc(p.name) + '</button>'; });
+    return h + '</div>';
+  }
   var OWNER_TABS = [
-    { name: 'おまかせ', build: function () {
-      var h = '<div class="mk-sex">大将のアバター(' + sexLabel(draft.sex) + ') <button data-resex="1">女性/男性を選びなおす</button></div>';
-      h += '<div class="mk-sec">大将の着こなし</div><div class="presets">';
-      ownerPresets().forEach(function (p, i) { h += '<button data-opreset="' + i + '">' + esc(p.name) + '</button>'; });
-      return h + '</div><div class="mk-sec">' + (draft.sex === 'f' ? '着物・割烹着・フリルエプロンなど、女将・看板娘の服も選べます。' : '') + 'はちまき・前掛けなど お店の人の服は、大将だけが着られます</div>';
+    { name: '✨ かんたん', build: function () {
+      return '<div class="mk-sex">大将のアバター(' + sexLabel(draft.sex) + ') <button data-resex="1">女性/男性を選びなおす</button></div>' + ownerEasy() + opts('髪型', 'hair') + '<button class="mk-more" data-more="1">もっと細かく選ぶ(顔・目・服・声)→</button>';
     } },
     GUEST_TABS[1], GUEST_TABS[2], GUEST_TABS[3],
     { name: '大将の服', build: function () { return opts('服', 'top') + swatch('服の色', 'topColor', AVATAR.CLOTH_COLOR); } },
@@ -3795,10 +3799,8 @@
     GUEST_TABS[6]
   ];
   var NOBU_TABS = [   // 大将ノブ(ノブさん本人): 顔・目・髪は 決まっているので出さない(11-21 ノブさん)。服・頭と前掛け・声だけ
-    { name: 'おまかせ', build: function () {
-      var h = '<div class="mk-sex">大将ノブのアバター</div><div class="mk-sec">大将の着こなし</div><div class="presets">';
-      OWNER_PRESETS.forEach(function (p, i) { h += '<button data-opreset="' + i + '">' + esc(p.name) + '</button>'; });
-      return h + '</div><div class="mk-sec">顔と髪型は 大将ノブ専用に決まっています(お客さんとは かぶりません)。服・頭・前掛け・声を選べます</div>';
+    { name: '✨ かんたん', build: function () {
+      return '<div class="mk-sex">大将ノブのアバター</div>' + ownerEasy() + '<div class="mk-sec">顔と髪型は 大将ノブ専用に決まっています(お客さんとは かぶりません)</div>';
     } },
     OWNER_TABS[4],
     { name: '頭と前掛け', build: function () {   // 大将ノブだけ: はちまきの色・背中の文字も(11-22 ノブさん「基本は今の感じ。変えられるように」)
@@ -3829,10 +3831,45 @@
     }).join('') + '</div>';
     return h + '<div class="mk-sec">▶ で声が聞けます。カードを押すと その声に決まります。' + (OWNER_MODE ? '大将の声は、大将用の言葉だけを話します(お客さんとは別の声です)。「ノブの声(録音)」は、録音してある言葉だけノブさんの声で、ほかは どっしりした男性の声になります。' : 'お客さんの声は、お客さん用の言葉だけを話します。') + '</div>';
   }
+  /* ---- えらぶボタンに 小さな絵を付ける(2026-12-29)。絵は 1枚ずつ 手のあいたときに作り、覚えておく(重くしない) ---- */
+  var TH_ZONE = { hair: 'head', bangs: 'head', ahoge: 'head', face: 'head', beard: 'mouth', mouth: 'mouth', eyes: 'eyes', brows: 'eyes', top: 'body', acc: 'bust', head: 'head', apron: 'body' };
+  var thPic = {}, thOrder = [], thLast = {}, thWait = [], thBusy = false;
+  function thumb(over, zone) {
+    var a = Object.assign({}, draft, over); if ((over.hair || over.bangs || over.ahoge) && !over.top) a.acc = 'none';   // 髪を選ぶときは 帽子を外して見せる
+    if (over.hair && !over.bangs && a.sex === 'm' && AVATAR.HAIR_BANGS.m[a.hair]) a.bangs = AVATAR.HAIR_BANGS.m[a.hair];
+    a.size = 1; a = AVATAR.fix(a); a.voice = ''; if (OWNER_MODE) a = nobuLook(a);
+    var key = zone + JSON.stringify(a), slot = zone + JSON.stringify(over), url = thPic[key], n = thWait.length;
+    if (!url) thWait.push({ a: a, z: zone, key: key, slot: slot });
+    var show = url || thLast[slot];   // 色を変えた直後は 前の絵を出しておく(白く またたかない)
+    return '<i class="th"' + (url ? '' : ' data-th="' + n + '"') + (show ? ' style="background-image:url(' + show + ')"' : '') + '></i>';
+  }
+  function thRun() {
+    if (thBusy) return; if (!thWait.length) return;
+    if (!window.IZ3D) { window.addEventListener('iz3d-ready', thRun, { once: true }); return; }
+    thBusy = true;
+    setTimeout(function () {
+      thBusy = false; var body = $('mkBody'); if ($('maker').classList.contains('hidden')) { thWait = []; return; }
+      var br = body.getBoundingClientRect(), best = null;
+      body.querySelectorAll('[data-th]').forEach(function (el) { var r = el.getBoundingClientRect(), d = r.top > br.bottom ? r.top - br.bottom : r.bottom < br.top ? br.top - r.bottom : -1; if (!best || d < best.d) best = { el: el, d: d }; });   // 見えている所から
+      if (!best || best.d > 500) return;   // ずっと下の分は 近づいてから
+      var w = thWait[+best.el.getAttribute('data-th')]; best.el.removeAttribute('data-th'); if (!w) { thRun(); return; }
+      var url = ''; try { url = thPic[w.key] || IZ3D.portrait(w.a, 144, { zone: w.z }); } catch (e) {}
+      if (url) { if (!thPic[w.key]) { thPic[w.key] = url; thOrder.push(w.key); if (thOrder.length > 160) delete thPic[thOrder.shift()]; } thLast[w.slot] = url; best.el.style.backgroundImage = 'url(' + url + ')'; }
+      thRun();
+    }, 24);
+  }
+  $('mkBody').addEventListener('scroll', function () { thRun(); }, { passive: true });
   function opts(label, key) {   // 形を選ぶ(値は id)
-    var h = '<div class="mk-sec">' + label + '</div><div class="opts">';
-    AVATAR.parts(draft, key).forEach(function (it) { h += '<button data-k="' + key + '" data-v="' + it[0] + '" class="' + (draft[key] === it[0] ? 'on' : '') + '">' + esc(it[1]) + '</button>'; });
+    var zone = TH_ZONE[key], h = '<div class="mk-sec">' + label + '</div><div class="opts' + (zone ? ' pic' : '') + '">';
+    AVATAR.parts(draft, key).forEach(function (it) { var o = {}; o[key] = it[0]; h += '<button data-k="' + key + '" data-v="' + it[0] + '" class="' + (draft[key] === it[0] ? 'on' : '') + '">' + (zone ? thumb(o, zone) : '') + esc(it[1]) + '</button>'; });
     return h + '</div>';
+  }
+  function accOpts() {   // 小物: 種類ごとに分けて、付ける所を 大きく見せる
+    var L = AVATAR.parts(draft, 'acc'), G = [['メガネ・帽子・髪かざり', /^(none|glasses|thin|sun|cap|beanie|beret|band|ribbon)$/, 'head'], ['イヤリング', /^ear/, 'ear'], ['ネックレス', /^neck/, 'neck']];
+    return G.map(function (g) {
+      return '<div class="mk-sec">' + g[0] + '</div><div class="opts pic">' + L.filter(function (it) { return g[1].test(it[0]); }).map(function (it) {
+        return '<button data-k="acc" data-v="' + it[0] + '" class="' + (draft.acc === it[0] ? 'on' : '') + '">' + thumb({ acc: it[0] }, g[2]) + esc(it[1].replace(/の?(イヤリング|ネックレス)(?=.)|の(イヤリング|ネックレス)$/, '').replace(/^\((.*)\)$/, '$1')) + '</button>'; }).join('') + '</div>';
+    }).join('');
   }
   function numOpts(label, key, names) {
     var h = '<div class="mk-sec">' + label + '</div><div class="opts">';
@@ -3856,7 +3893,7 @@
   function openMaker(fresh) {
     var cur = fresh ? null : myAvatar();
     draft = cur ? AVATAR.fix(JSON.parse(JSON.stringify(cur))) : null;
-    sexStep = !draft;
+    sexStep = !draft; mkHist = []; mkNow = draft ? JSON.stringify(draft) : ''; $('mkUndo').disabled = true; mkTab = 0;
     $('maker').dataset.back = inside ? 'shop' : 'entrance';
     if (inside) { setKigae(true); closeSheet(); closeWho(); document.body.classList.add('kigae-on'); }
     $('entrance').classList.add('hidden');
@@ -3889,8 +3926,8 @@
     }
     Array.prototype.forEach.call(tbox.children, function (b, i) { b.classList.toggle('on', i === mkTab); });
     var keep = body.scrollTop;
-    body.innerHTML = T[mkTab].build();
-    body.scrollTop = keep;
+    thWait = []; body.innerHTML = T[mkTab].build();
+    body.scrollTop = body._tab === mkTab ? keep : 0; body._tab = mkTab; thRun();
     body.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { var kk = b.getAttribute('data-k'); draft[kk] = b.getAttribute('data-v'); if (kk === 'hair' && draft.sex === 'm' && AVATAR.HAIR_BANGS.m[draft.hair]) draft.bangs = AVATAR.HAIR_BANGS.m[draft.hair]; draft = AVATAR.fix(draft); updateDraft(); renderMaker(); }; });
     body.querySelectorAll('[data-voice]').forEach(function (b) {
       b.onclick = function () { draft.voice = b.getAttribute('data-voice'); draft = AVATAR.fix(draft); previewVoice(draft.voice, OWNER_MODE); updateDraft(); renderMaker(); };
@@ -3911,6 +3948,10 @@
     body.querySelectorAll('[data-opreset]').forEach(function (b) {
       b.onclick = function () { var p = ownerPresets()[+b.getAttribute('data-opreset')]; ['top', 'topColor', 'head', 'apron'].forEach(function (k) { draft[k] = p[k]; }); draft = AVATAR.fix(draft); updateDraft(); renderMaker(); };
     });
+    body.querySelectorAll('[data-set]').forEach(function (b) {
+      b.onclick = function () { var p = AVATAR.SETS[draft.sex][+b.getAttribute('data-set')]; ['top', 'topColor', 'acc', 'accColor'].forEach(function (k) { draft[k] = p[k]; }); draft = AVATAR.fix(draft); updateDraft(); renderMaker(); };
+    });
+    var mo = body.querySelector('[data-more]'); if (mo) mo.onclick = function () { mkTab = 1; renderMaker(); };
     var rs = body.querySelector('[data-resex]'); if (rs) rs.onclick = function () { sexStep = true; renderMaker(); };
     body.querySelectorAll('[data-free]').forEach(function (inp) {
       inp.oninput = function () { draft[inp.getAttribute('data-free')] = inp.value; draft = AVATAR.fix(draft); updateDraft(); };
@@ -3918,7 +3959,11 @@
     });
     var sz = $('mkSize'); if (sz) sz.oninput = function () { draft.size = +sz.value; updateDraft(); };
   }
-  function updateDraft() { if (preview && draft) preview.setAvatar(OWNER_MODE ? nobuLook(draft) : draft); }
+  /* ひとつ前に戻す(まちがえて押しても 戻れるように) */
+  var mkHist = [], mkNow = '', mkAt = 0;
+  function mkMark() { var j = draft ? JSON.stringify(draft) : ''; if (j === mkNow) return; if (mkNow && j && Date.now() - mkAt > 400) { mkHist.push(mkNow); if (mkHist.length > 30) mkHist.shift(); } mkNow = j; mkAt = Date.now(); $('mkUndo').disabled = !mkHist.length; }
+  $('mkUndo').onclick = function () { if (!mkHist.length) return; draft = AVATAR.fix(JSON.parse(mkHist.pop())); mkNow = JSON.stringify(draft); this.disabled = !mkHist.length; updateDraft(); renderMaker(); };
+  function updateDraft() { mkMark(); if (preview && draft) preview.setAvatar(OWNER_MODE ? nobuLook(draft) : draft); }
   $('makerBtn').onclick = function () { unlockAudio(); openMaker(); };
   $('mkRandom').onclick = function () {
     if (!draft) return;
@@ -3926,7 +3971,7 @@
     else { var v = draft.voice; draft = AVATAR.random(draft.sex); draft.voice = v; }
     updateDraft(); renderMaker();
   };
-  $('mkZoom').onclick = function () { var z = this.classList.toggle('on'); if (preview) preview.setZoom(z); this.textContent = z ? '🔍 全身' : '🔍 顔を大きく'; };
+  $('mkZoom').onclick = function () { var z = this.classList.toggle('on'); if (preview) preview.setZoom(z); this.textContent = z ? '🔍 全身' : '🔍 顔'; };
   $('mkCheer').onclick = function () { if (preview) preview.cheer(); };
   function closeMaker() {
     $('maker').classList.add('hidden');
