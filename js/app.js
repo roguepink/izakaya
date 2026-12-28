@@ -680,9 +680,9 @@
     if (!inside || leavingNow) return;   // 帰る途中(おためしモードは 消したとたんに ここへ来て「お店を出ました」が二重になっていた 11-23)
 
     // 自分が店から出された(大将に帰ってもらった・閉店で片づけられた)
-    if (ms[ME.uid] && !ms[ME.uid].name) { net.remove('members/' + ME.uid); if (seenMine) { leave(true); toast('お店を出ました'); return; } }   // 消されたあとに「いるよ」だけが書きこまれた 名前のない記録(帰ってもらった・閉店のあと)
+    if (ms[ME.uid] && !ms[ME.uid].name) { net.remove('members/' + ME.uid); if (seenMine) { leave(true); toast(outWhy(), 4200); return; } }   // 消されたあとに「いるよ」だけが書きこまれた 名前のない記録(帰ってもらった・閉店のあと)
     if (ms[ME.uid] && ms[ME.uid].name) seenMine = true;
-    else if (seenMine) { leave(true); if (!$('closing').classList.contains('show')) toast('お店を出ました'); return; }
+    else if (seenMine) { leave(true); if (!$('closing').classList.contains('show')) toast(outWhy(), 4200); return; }
     // 自分の席
     var s2 = -1; for (var k = 0; k < N; k++) if (seatUid(k) === ME.uid) s2 = k;
     if (s2 !== mySeat) {
@@ -836,6 +836,7 @@
           if (!ok) { msg(SHOP.OWNER_HASH && !$('ownerPass').value.trim() ? '合言葉を入れてください' : '合言葉がちがいます'); return; }
           var s = status(now());
           if (!LOCAL && !OWNER_MODE && s.phase === 'closed') { msg('いまは準備中です'); return; }
+          if (!OWNER_MODE && kickedOut(ME.uid)) { toast('今日は もう入れません。また次の回に どうぞ', 3600); return; }
           enter(name);
         });
       })();
@@ -846,6 +847,11 @@
   /* 大将ノブ(ノブさん本人)のときだけ、顔と髪型を NOBU_FACE に固定する(服・頭の手ぬぐい等は選んだまま。小物なし)。バトンタッチ・マスターの人には付けない */
   function nobuLook(av) { if (!av || ROLE !== 'nobu' || av.sex !== 'm' || !SHOP.NOBU_FACE) return av; var o = JSON.parse(JSON.stringify(av)); o.special = 'nobu'; o.acc = 'none'; return o; }
   var hbTimer = null;
+  /* 帰ってもらった人は、その日の お店が終わるまで(開いていないときは 30分)入れない。大将の操作の「いまの営業」から 許せる(12-29) */
+  function kickedOut(uid) { var k = ((tree.state || {}).kicks || {})[uid]; if (!k || !k.at) return false; var s = status(now()); return s.phase !== 'closed' && !LOCAL ? k.at >= s.start - 60 * MIN : now() - k.at < 30 * MIN; }
+  var hidAt = 0, hidLong = 0;   // 画面を閉じていた長さ(戻ったときの 説明に使う)
+  document.addEventListener('visibilitychange', function () { if (document.hidden) hidAt = Date.now(); else if (hidAt) { hidLong = Date.now() - hidAt > 2 * MIN ? Date.now() : 0; hidAt = 0; } });
+  function outWhy() { return kickedOut(ME.uid) ? '大将が 今日はここまで、と お見送りしました' : hidLong && Date.now() - hidLong < 60000 ? '画面を しばらく閉じていたので、席を空けました。もう一度 入れます' : 'お店を出ました'; }
   function enter(name) {
     if (inside) return;   // 二度押し・二重の呼び出しで 2回入らない(「店に立ちました」が2回出ていた 11-22)
     inside = true; seenMine = false; mySeat = -1; joinAt = now();
@@ -2190,7 +2196,7 @@
   function closeShop() {
     var st = tree.state || {};
     event({ type: 'phrase', id: 'oyasumi', seat: 'owner' });
-    net.update('state', { closedAt: TS, closedFor: st.openFor || 'manual', forceUntil: null, forceFrom: null, forceLen: null, ext: null, live: null, seatN: null, baton: null, boss: null });   // 看板の名前・延長・席の数は その回だけ(雰囲気は 次の回にも引き継ぐ。ノブさん 11-23)
+    net.update('state', { closedAt: TS, closedFor: st.openFor || 'manual', forceUntil: null, forceFrom: null, forceLen: null, ext: null, live: null, seatN: null, baton: null, boss: null, kicks: null });   // 看板の名前・延長・席の数は その回だけ(雰囲気は 次の回にも引き継ぐ。ノブさん 11-23)
     var cf = st.openFor || 'manual';
     setTimeout(function () { var s2 = tree.state || {}; if (s2.closedFor !== cf || status(now()).phase === 'open') return; sweepBefore(s2.closedAt || now()); }, 6000);   // その間に また開けたときは 消さない(新しい回の人まで消していた 11-24 点検)
   }
@@ -2205,8 +2211,8 @@
     ['chat', 'orders', 'queue'].forEach(function (p) { var o = tree[p] || {}; Object.keys(o).forEach(function (k) { if (!((o[k] || {}).at > t)) net.remove(p + '/' + k); }); });
   }
   function closeStale(st, next) {
-    if (next) net.update('state', { closedFor: st.openFor, ext: null, live: null, seatN: null, baton: null, boss: null });
-    else net.update('state', { closedAt: st.openEnd, closedFor: st.openFor, forceUntil: null, forceFrom: null, forceLen: null, ext: null, live: null, seatN: null, baton: null, boss: null });
+    if (next) net.update('state', { closedFor: st.openFor, ext: null, live: null, seatN: null, baton: null, boss: null, kicks: null });
+    else net.update('state', { closedAt: st.openEnd, closedFor: st.openFor, forceUntil: null, forceFrom: null, forceLen: null, ext: null, live: null, seatN: null, baton: null, boss: null, kicks: null });
     ['chat', 'orders', 'tables', 'queue'].forEach(function (p) { net.remove(p); });
     var ms = tree.members || {}, ss = tree.seats || {};
     Object.keys(ms).forEach(function (u) { if (u !== ME.uid && !((ms[u] || {}).seen > st.openEnd)) net.remove('members/' + u); });
@@ -2275,8 +2281,8 @@
           if (!confirm(honor(m.name) + 'に帰ってもらいますか?(👧 で「呼ぶ」か「おまかせ」にするまで 来ません)')) return;
           net.update('state', { aiMode: { m: 'away', at: TS } }); toast(REG.NAME + 'に帰ってもらいます', 2000); closeSheet(); return;
         }
-        if (!m || !confirm(honor(m.name) + 'に帰ってもらいますか?')) return;
-        net.remove('seats/' + seatM); net.remove('tables/' + seatM); net.remove('members/' + uid); dropOrders(uid, seatM);
+        if (!m || !confirm(honor(m.name) + 'に帰ってもらいますか?\n(今日は もう入れなくなります。大将の操作から 戻せます)')) return;
+        net.remove('seats/' + seatM); net.remove('tables/' + seatM); net.set('state/kicks/' + uid, { name: m.name || '', at: TS }); net.remove('members/' + uid); dropOrders(uid, seatM);
         sys(honor(m.name) + 'がお店を出ました'); closeSheet();
       };
       return;
@@ -2346,8 +2352,12 @@
       title = '大将の操作';
       /* 3つの見出し(11-23 ノブさん「よく使う物を上、危ない物・あまり使わない物を下。まとめられる物はまとめて」)。開け閉めは この端末に覚える */
       var s = status(now()), full = fullOwner(), opn = s.phase !== 'closed';
-      html = osec('now', '🍶 いまの営業', '延長・料理・お祝い・ゲーム・アイちゃん',
-          hoursHTML(s, full) +
+      /* いちばん上に、営業中に すぐ使う4つ(下の同じボタンを 代わりに押す 12-29) */
+      html = '<div class="oq">' + (opn ? '<button data-oq="ext"><i>⏰</i>30分 のばす</button>' : '<button data-oq="open"><i>🏮</i>店を開ける</button>') +
+        '<button data-oq="clear"><i>🍽️</i>料理を下げる</button><button data-oq="decor"><i>🌸</i>飾り</button>' +
+        (full && (opn || LOCAL) ? '<button data-oq="close" class="bye"><i>🌙</i>閉店</button>' : '<button data-oq="ai"><i>👧</i>' + esc(REG.NAME) + '</button>') + '</div>' +
+        osec('now', '🍶 いまの営業', '延長・料理・お祝い・ゲーム・アイちゃん',
+          hoursHTML(s, full) + kicksHTML(full) +
           '<div class="sh-sec">🍽️ 料理</div><div class="btn-row"><button id="clearTables">🍽️ 料理を全部下げる</button></div>' +
           osuSheetHTML() + celebSheetHTML() + gameSheetHTML() + regSheetHTML() +
           '<div class="sh-sec">📸 記念写真</div><div class="btn-row"><button id="phListBtn">📸 記念写真を見る</button></div>') +
@@ -2465,6 +2475,12 @@
         net.remove('tables'); closeSheet();
         undoable('🍽️ 料理を全部下げました', '', function () { net.update('tables', snap); toast('料理を元に戻しました', 1500); });
       };
+      body.querySelectorAll('[data-unkick]').forEach(function (b) { b.onclick = function () { net.remove('state/kicks/' + b.getAttribute('data-unkick')); toast('また入れるように しました', 1800); setTimeout(function () { refreshSheet(true); }, 300); }; });
+      body.querySelectorAll('[data-oq]').forEach(function (b) { b.onclick = function () {
+        var k = b.getAttribute('data-oq'), press = function (sel) { var e = q(sel); if (e && !e.disabled) e.click(); else toast('いまは できません', 1600); };
+        if (k === 'ext') press('[data-ext="30"]'); else if (k === 'clear') press('#clearTables'); else if (k === 'close') press('#closeBtn'); else if (k === 'ai') openSheet('aichan');
+        else { var t = q(k === 'decor' ? '[data-mood^="decor:"]' : '[data-openlen]'), d = t && t.closest('details'); if (!t) return; if (d) d.open = true; setTimeout(function () { t.closest('.ph-chips').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); }
+      }; });
       body.querySelectorAll('[data-osec]').forEach(function (d) { d.addEventListener('toggle', function () { var o = lsGet('iz-osec', null) || {}; o[d.getAttribute('data-osec')] = d.open ? 1 : 0; lsSet('iz-osec', o); }); });
       q('#ownerLook').onclick = function () { closeSheet(); openMaker(); };
       q('#phListBtn').onclick = function () { openSheet('photos'); };
@@ -2996,6 +3012,10 @@
      予定の回: state.ext = { for: 回の key, min: 延長した分 }(upcoming で終わりの時刻に足す)。臨時の回: forceUntil を のばす。合わせて3時間まで */
   var openLen = 60;
   function extNow(s) { s = s || status(now()); if (s.phase === 'closed') return 0; if (s.forced) { var st = tree.state || {}; return Math.max(0, Math.round(((st.forceUntil || 0) - (st.forceFrom || 0)) / MIN) - (st.forceLen || 60)); } return s.ext || 0; }
+  function kicksHTML(full) {
+    var ks = (tree.state || {}).kicks || {}, ids = Object.keys(ks).filter(kickedOut); if (!full || !ids.length) return '';
+    return '<div class="sh-sec">🚪 帰ってもらった人</div><div class="ph-chips">' + ids.map(function (u) { return '<button data-unkick="' + esc(u) + '">' + esc(honor(ks[u].name)) + 'を また入れるようにする</button>'; }).join('') + '</div>';
+  }
   function hoursHTML(s, full) {
     var on = s.phase !== 'closed', ex = extNow(s), h = '';
     if (on) {
@@ -4046,10 +4066,13 @@
   }
 
   /* ---------------- お知らせ ---------------- */
-  var toastT = 0;
+  var toastT = 0, toastTill = 0, toastWait = 0;
   /* お知らせ。label と fn を渡すと、ボタン(「取り消す」など)が付く */
   function toast(t, ms, label, fn) {
-    var el = $('toast'); el.textContent = t; el.classList.remove('hidden');
+    var el = $('toast'), hold = !label && !el.classList.contains('hidden') && el.classList.contains('has-btn') ? toastTill - Date.now() : 0;
+    clearTimeout(toastWait); if (hold > 0) { toastWait = setTimeout(function () { toast(t, ms); }, hold + 60); return; }   // 「取り消す」を 押す前に 消えていた(12-29)
+    toastTill = Date.now() + (ms || 2600);
+    el.textContent = t; el.classList.remove('hidden');
     if (label) { var b = document.createElement('button'); b.className = 'toast-btn'; b.textContent = label; b.onclick = function (e) { e.stopPropagation(); el.classList.add('hidden'); fn(); }; el.appendChild(b); }
     el.classList.toggle('has-btn', !!label);
     clearTimeout(toastT); toastT = setTimeout(function () { el.classList.add('hidden'); }, ms || 2600);

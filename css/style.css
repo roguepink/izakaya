@@ -813,3 +813,12 @@ body.is-owner .tk-grid.small .tk-bub.keep { bottom: 50px; }
 .mk-tools button.chip { white-space: nowrap; }
 @media (max-width: 360px) { .mk-tools { gap: 4px; } .mk-tools button.chip { padding: 7px 8px; font-size: 12px; } }
 @media (orientation: landscape) and (max-height: 520px) { .chat .wh-btn small { font-size: 10px; } }
+/* 大将の操作: いちばん上の4つ(12-29) */
+.oq { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin: 0 0 4px; }
+.oq button { background: var(--wood); color: #fff; border-radius: 13px; padding: 9px 2px 8px; font-size: 12px; font-weight: 800; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 58px; white-space: nowrap; letter-spacing: -.04em; }
+.oq button i { font-style: normal; font-size: 20px; line-height: 1.1; }
+.oq button.bye { background: #a0281c; }
+/* 指で押せる広さ(見た目は そのまま、まわりも 押せる 12-29) */
+.tb-help { position: relative; }
+.tb-help::after, .log-btn::after, .fz-btn::after { content: ''; position: absolute; inset: -8px; }
+.oq button:active { transform: scale(.96); }
