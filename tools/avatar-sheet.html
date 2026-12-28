@@ -11,12 +11,12 @@ else if (G('m') === 'ai') L = ['bob', 'long', 'ponytail'].map((h, i) => Object.a
 else if (G('k')) { const s = G('sex', 'f'), k = G('k'); const arr = AVATAR.SEX[s][k] || AVATAR.COMMON[k]; L = arr.map((x) => Object.assign({ sex: s }, P[s][s === 'f' ? 1 : 0], { acc: 'none' }, { [k]: Array.isArray(x) ? x[0] : x.id ?? x })); }
 else ['f', 'm'].forEach((s) => P[s].forEach((p) => L.push(Object.assign({ sex: s }, p))));
 L = L.slice(+G('i', 0), +G('i', 0) + +G('n', 99)).map((a) => Object.assign(a, J));
-const cols = +G('c', Math.ceil(Math.sqrt(L.length * innerWidth / innerHeight))), rows = Math.ceil(L.length / cols), dx = z ? 0.62 : 0.72, dy = z ? 0.62 : G('sit') ? 1.5 : 1.08;
+const cols = +G('c', Math.ceil(Math.sqrt(L.length * innerWidth / innerHeight))), rows = Math.ceil(L.length / cols), dx = z ? 0.62 : 0.72, dy = z ? 0.86 : G('sit') ? 1.5 : 1.08;
 const rd = new T.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); rd.setPixelRatio(devicePixelRatio); rd.setSize(innerWidth, innerHeight, false); rd.outputColorSpace = T.SRGBColorSpace;
 if (G('aces')) { rd.toneMapping = T.ACESFilmicToneMapping; rd.toneMappingExposure = 1.15; }
 const sc = new T.Scene(); sc.background = new T.Color('#5a4030'); sc.add(new T.HemisphereLight('#fff1dc', '#5a3a22', 1.6)); const d = new T.DirectionalLight('#ffd6a0', 1.6); d.position.set(1, 2, 2); sc.add(d);
 const cam = new T.PerspectiveCamera(8, innerWidth / innerHeight, 0.1, 100), H = Math.max(rows * dy, cols * dx / cam.aspect), D = H / 2 / Math.tan(4 * Math.PI / 180);
-const cy = z ? 0.72 : G('sit') ? 0.3 : 0.49; cam.position.set(0, cy + D * 0.03, D); cam.lookAt(0, cy, 0);
+const cy = z ? 0.66 : G('sit') ? 0.3 : 0.49; cam.position.set(0, cy + D * 0.02, D); cam.lookAt(0, cy, 0);
 L.forEach((a, i) => { const av = IZ3D.buildAvatar(a, { standing: !!a.owner }); const c = i % cols, r = Math.floor(i / cols); av.position.set((c - (cols - 1) / 2) * dx, ((rows - 1) / 2 - r) * dy, 0); av.rotation.y = +G('r', -0.35); av.userData.t = 0; if (z) av.userData.legs.visible = false; sc.add(av); });
 rd.render(sc, cam); rd.render(sc, cam); window.__tris = rd.info.render.triangles; document.title = L.length + '人 ' + window.__tris; window.__ready = true;
 </script></body></html>

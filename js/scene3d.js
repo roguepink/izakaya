@@ -215,7 +215,7 @@ function woodTex(base, line, w = 512, h = 128, rep = 1) {
    影は いつも「見ている人の左上」からの光で付ける。店の明かりは 明るさと色だけに使い、まぶしすぎ・暗すぎにならないように ならす。ふちは ほんのり光らせる */
 const TOONS = {}, SKIN_SET = new Set();
 const FX = {   // [影の色, ふちの光, つや]
-  skin: ['0.965,0.845,0.80', '0.13,0.075,0.05', 0], cloth: ['0.66,0.60,0.70', '0.13,0.11,0.10', 0], hair: ['0.66,0.58,0.64', '0.20,0.16,0.14', 1]
+  skin: ['0.965,0.845,0.80', '0.13,0.075,0.05', 0], cloth: ['0.74,0.69,0.73', '0.11,0.10,0.09', 0], hair: ['0.66,0.58,0.64', '0.20,0.16,0.14', 1]
 };
 function toonFX(m, kind) {
   const [sh, rim, hair] = FX[kind];
@@ -228,7 +228,7 @@ function toonFX(m, kind) {
         q = 1.16 * q / ( q + vec3( 0.3 ) );
         vec3 nn = normalize( normal ), vv = normalize( vViewPosition );
         float kd = dot( nn, normalize( vec3( -0.42, 0.62, 0.66 ) ) );
-        vec3 sd = mix( vec3( ${sh} ), vec3( 1.0 ), smoothstep( ${kind === 'skin' ? '-0.55, 0.45' : '-0.05, 0.3'}, kd ) );
+        vec3 sd = mix( vec3( ${sh} ), vec3( 1.0 ), smoothstep( ${kind === 'skin' ? '-0.55, 0.45' : '-0.35, 0.4'}, kd ) );
         float rm = pow( 1.0 - clamp( dot( nn, vv ), 0.0, 1.0 ), 2.6 );
         outgoingLight = diffuseColor.rgb * q * sd + vec3( ${rim} ) * rm * q * ( 0.55 + 0.45 * nn.y );
         ${hair ? '#ifdef USE_COLOR\n float hb = nn.y - 0.40 + 0.05 * sin( nn.x * 9.0 ); outgoingLight += ( exp( - hb * hb * 70.0 ) * 0.15 + exp( - hb * hb * 420.0 ) * 0.10 ) * q * ( 0.55 + 0.9 * sqrt( diffuseColor.rgb ) ) * ( 0.5 + 0.5 * smoothstep( -0.4, 0.5, kd ) );\n #endif' : ''}
@@ -287,29 +287,36 @@ function faceTexture(a) {
     [-1, 1].forEach((d) => { soft(d * 152, 108, 52, 32, '244,104,100', ckA);
       if (ck === 2) { g.strokeStyle = 'rgba(226,84,92,0.55)'; g.lineWidth = 3; for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(d * 152 + k * 13 - 4, 113); g.lineTo(d * 152 + k * 13 + 4, 101); g.stroke(); } } });
     // ひげ
-    const bc = shade(hairC, 0.9);
+    const bc = a.nBeardC || (a.nBeard === 'b5' ? '#5a4a40' : shade(hairC, 0.9));
     if (!a.nBeard && a.beard === 'stubble') { g.fillStyle = 'rgba(48,34,34,0.46)'; for (let k = 0; k < 230; k++) { const u = (k * 0.61803) % 1, v = (k * 0.75488) % 1, t = u * 2 - 1, x = t * 178, y = 206 - 86 * Math.pow(Math.abs(t), 2.4) + (v - 0.45) * (54 - 14 * Math.abs(t)); if (Math.abs(x) < 52 && y < 172) continue; g.save(); g.translate(x, y); g.rotate(-t * 0.5); g.fillRect(-0.9, -2.4, 1.9, 4.8); g.restore(); } for (let k = 0; k < 34; k++) { const t = ((k * 0.618) % 1) * 2 - 1, y = 121 + ((k * 0.7548) % 1) * 11 + Math.abs(t) * 7; g.fillRect(t * 40, y, 1.8, 4); } }
-    if (!a.nBeard && (a.beard === 'chin' || a.beard === 'full')) {   // あごひげ・フルひげ: 毛の流れの ぎざぎざを付けた 形
-      const full = a.beard === 'full', p = full ? [[-262, 20], [-236, 88], [-176, 116], [-104, 126], [-62, 118]] : [[-58, 186], [-44, 176], [-24, 172]];
-      g.fillStyle = bc; g.beginPath(); g.moveTo(p[0][0], p[0][1]); p.forEach((q) => g.lineTo(q[0], q[1]));
-      if (full) { g.quadraticCurveTo(-50, 176, 0, 178); g.quadraticCurveTo(50, 176, 62, 118); } else { g.quadraticCurveTo(0, 166, 24, 172); }
-      p.slice().reverse().forEach((q) => g.lineTo(-q[0], q[1]));
-      const w = full ? 300 : 66, n = full ? 18 : 6; if (full) g.lineTo(300, 30);
-      for (let k = 0; k <= n; k++) { const u = k / n * 2 - 1, x = -u * w, y = full ? 306 - Math.pow(Math.abs(u), 3) * 170 : 246 - u * u * 44; g.lineTo(x + (full ? 4 : 5), y - 12); g.lineTo(x, y); }
-      g.closePath(); g.fill();
-      g.strokeStyle = lighten(bc, 0.16); g.globalAlpha = 0.5; g.lineWidth = 3; for (let k = -3; k <= 3; k++) { const x = k * (full ? 46 : 14); g.beginPath(); g.moveTo(x * 0.9, full ? 200 - Math.abs(k) * 14 : 196); g.lineTo(x * 0.8, full ? 262 - Math.abs(k) * 20 : 240); g.stroke(); } g.globalAlpha = 1;
+    const rnd = (k) => { const v = Math.sin(k * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+    const fur = (W, top, bot, n, len, lean) => {   // ひげ: 下地を うすく ぬってから、毛を1本ずつ 重ねる(ふちが 自然に ばらける)
+      g.fillStyle = bc; g.globalAlpha = 0.9; g.beginPath();
+      for (let k = 0; k <= 40; k++) { const t = k / 20 - 1; g.lineTo(t * W, top(t) + 3); } for (let k = 40; k >= 0; k--) { const t = k / 20 - 1; g.lineTo(t * W * 0.985, bot(t) - len * 0.35); } g.closePath(); g.fill();
+      g.globalAlpha = 1;
+      for (let k = 0; k < n; k++) {
+        const t = rnd(k) * 2 - 1, v = rnd(k + 500), y0 = top(t) + (bot(t) - top(t)) * v - 3, x0 = t * W, L = len * (0.7 + rnd(k + 900) * 0.6), dx = lean(t) * L, w = 2.6 + rnd(k + 300) * 2;
+        g.fillStyle = [bc, shade(bc, 0.78), lighten(bc, 0.1), lighten(bc, 0.2)][Math.floor(rnd(k + 77) * 3.6)];
+        g.beginPath(); g.moveTo(x0 - w / 2, y0); g.quadraticCurveTo(x0 + dx * 0.4 - w / 2, y0 + L * 0.6, x0 + dx, y0 + L); g.quadraticCurveTo(x0 + dx * 0.4 + w / 2, y0 + L * 0.6, x0 + w / 2, y0); g.closePath(); g.fill();
+      }
+    };
+    const nb = a.nBeard, cw = nb === 'b4' ? 128 : nb === 'b5' ? 70 : 94, cb = nb === 'b4' ? 262 : nb === 'b5' ? 236 : 252;
+    if (nb || a.beard === 'chin') { if (nb === 'b5') g.save(); fur(cw, (t) => 190 - 17 * t * t * t * t, (t) => cb - (cb - 192) * t * t, nb === 'b5' ? 90 : 240, 19, (t) => -t * 0.4); if (nb === 'b5') g.restore(); }
+    if (!a.nBeard && a.beard === 'full') {
+      const sm = (e0, e1, x) => { x = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return x * x * (3 - 2 * x); };
+      fur(300, (t) => { const u = Math.abs(t); return 188 - 62 * sm(0.13, 0.24, u) - 34 * sm(0.3, 0.7, u) - 130 * sm(0.72, 1, u); }, (t) => 330 - 210 * Math.pow(Math.abs(t), 2.6), 620, 26, (t) => -t * 0.3);
     }
-    if (a.nBeard === 'b2' || a.nBeard === 'b3') { g.fillStyle = a.nBeardC || bc; g.beginPath(); g.ellipse(0, MOUTH_Y + 34, 13, 7, 0, 0, Math.PI * 2); g.fill(); }
-    if (a.nBeard === 'b3' || a.beard === 'mustache' || a.beard === 'full') {
-      g.fillStyle = a.nBeard === 'b3' ? 'rgba(40,30,28,0.8)' : bc; const y = MOUTH_Y - 16;
-      [-1, 1].forEach((d) => { g.beginPath(); g.moveTo(0, y - 9); g.quadraticCurveTo(d * 28, y - 20, d * 54, y + 8); g.quadraticCurveTo(d * 26, y + 5, 0, y + 4); g.fill(); });
-    }
+    if (!a.nBeard && (a.beard === 'mustache' || a.beard === 'full')) [-1, 1].forEach((d) => {   // 口ひげ: 鼻の下から 左右へ 流れる毛
+      const y = MOUTH_Y - 20, W = 66;
+      g.fillStyle = bc; g.beginPath(); g.moveTo(0, y - 6); g.bezierCurveTo(d * 20, y - 18, d * 44, y - 10, d * W, y + 16); g.bezierCurveTo(d * 44, y + 12, d * 20, y + 9, 0, y + 7); g.closePath(); g.fill();
+      for (let k = 0; k < 34; k++) { const t = rnd(k + 40), x0 = t * W * 0.8, y0 = y - 9 + t * t * 14 + rnd(k + 60) * 9, L = 15 + rnd(k) * 8; g.strokeStyle = [shade(bc, 0.8), lighten(bc, 0.12), bc][k % 3]; g.lineWidth = 2.2; g.beginPath(); g.moveTo(d * x0, y0); g.quadraticCurveTo(d * (x0 + L * 0.6), y0 + 1, d * (x0 + L), y0 + 7); g.stroke(); }
+    });
     // まゆ(内がわが太く 外へ細く)
     const pale = new THREE.Color(hairC).getHSL({}).l > 0.6;
     g.fillStyle = shade(pale ? '#a08a74' : lighten(hairC, 0.06), 0.9); g.globalAlpha = 0.95;
     const BR = { up: [[-33, 9], [2, -9], [36, -12]], nk1: [[-36, 10], [8, -9], [38, -3]], nk2: [[-34, 9], [1, 0], [36, -9]], nk3: [[-36, 7], [-4, -9], [38, -6]], nk4: [[-36, -1], [0, -13], [38, 8]],
       worry: [[-30, -8], [2, -7], [32, 9]], straight: [[-33, 1], [0, -3], [34, 0]], soft: [[-28, 3], [0, -10], [30, 3]], thin: [[-32, 4], [2, -12], [35, 0]] }[a.brows] || [[-33, 4], [0, -10], [35, 1]];
-    const bw = { thick: 16, natural: F ? 8.5 : 11, straight: F ? 9 : 12, up: F ? 10 : 13, worry: F ? 8 : 10, soft: 6.5, thin: 5, nk1: 14, nk2: 12, nk3: 15, nk4: 14 }[a.brows] || 8;
+    const bw = { thick: 16, natural: F ? 8.5 : 11, straight: F ? 9 : 12, up: F ? 10 : 13, worry: F ? 8 : 10, soft: 6.5, thin: 5, nk1: 18, nk2: 16, nk3: 19, nk4: 18 }[a.brows] || 8;
     const by = EYE_Y - (F ? 90 : NB ? 74 : 66);
     [-1, 1].forEach((d) => {
       const pt = (t) => { const u = 1 - t; return [d * (EYE_X + 2 + u * u * BR[0][0] + 2 * u * t * BR[1][0] + t * t * BR[2][0]), by + u * u * BR[0][1] + 2 * u * t * BR[1][1] + t * t * BR[2][1]]; }, up = [], dn = [];
@@ -320,7 +327,7 @@ function faceTexture(a) {
     // 目
     [-1, 1].forEach((d) => drawEye(g, d * EYE_X, EYE_Y, d, a, eyeC, ink));
     // 鼻
-    if (NB) { [-1, 1].forEach((d) => { g.strokeStyle = 'rgba(160,84,62,0.30)'; g.lineWidth = 3; g.beginPath(); g.moveTo(d * 40, 108); g.quadraticCurveTo(d * 56, 126, d * 52, 146); g.stroke(); }); }   // 大将ノブ: うすい笑いじわ
+    if (NB) { [-1, 1].forEach((d) => { g.strokeStyle = 'rgba(160,84,62,0.30)'; g.lineWidth = 3; g.beginPath(); g.moveTo(d * 48, 106); g.quadraticCurveTo(d * 66, 124, d * 64, 146); g.stroke(); }); }   // 大将ノブ: うすい笑いじわ
     else { soft(0, 98, 11, 8, '200,96,80', 0.5); g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(-2, 90, 3.6, 3, 0, 0, Math.PI * 2); g.fill(); }
     // 口
     const lip = F ? AVATAR.color(AVATAR.LIP_COLOR, a.lip) : '#b8605a', LN = '#7c2f30', M = MOUTH_Y;
@@ -337,11 +344,11 @@ function faceTexture(a) {
       case 'open': g.fillStyle = '#8c2f35'; g.beginPath(); g.ellipse(0, M + 3, 12, 15, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#ef7f86'; g.beginPath(); g.ellipse(0, M + 10, 8, 6, 0, 0, Math.PI * 2); g.fill(); g.strokeStyle = LN; g.lineWidth = 3; g.beginPath(); g.ellipse(0, M + 3, 12, 15, 0, 0, Math.PI * 2); g.stroke(); break;
       case 'tk_open': openM(31, 38, 10); break;    // おしゃべり画面: 話している口
       case 'tk_laugh': openM(50, 50, 14); break;   // おしゃべり画面: 大きく笑う口
-      case 'flat': curve(20, 2, 5); break;
+      case 'flat': curve(24, 3, 5.4); break;
       case 'cat': g.strokeStyle = LN; g.lineWidth = 4.4; g.beginPath(); g.moveTo(-28, M - 7); g.quadraticCurveTo(-15, M + 11, 0, M - 3); g.quadraticCurveTo(15, M + 11, 28, M - 7); g.stroke(); break;
-      case 'soft': curve(24, 13, 5.2); break;
-      case 'nsmile': curve(30, 19, 5); g.lineWidth = 3.4; [-1, 1].forEach((d) => { g.beginPath(); g.moveTo(d * 30, M - 7); g.quadraticCurveTo(d * 35, M - 10, d * 37, M - 15); g.stroke(); }); break;   // 大将ノブ: 口を閉じて 口角を上げる
-      default: curve(34, 24, 5.6);
+      case 'soft': curve(30, 15, 5.6); break;
+      case 'nsmile': curve(40, 21, 6); g.lineWidth = 3.4; [-1, 1].forEach((d) => { g.beginPath(); g.moveTo(d * 40, M - 8); g.quadraticCurveTo(d * 45, M - 10, d * 47, M - 15); g.stroke(); }); break;   // 大将ノブ: 口を閉じて 口角を上げる
+      default: curve(39, 26, 6);
     }
     if (F && !/grin|open|laugh/.test(a.mouth)) { g.strokeStyle = lip; g.globalAlpha = 0.8; g.lineWidth = 5; const yy = M + (a.mouth === 'flat' ? 7 : a.mouth === 'soft' ? 11 : a.mouth === 'cat' ? 13 : 16); g.beginPath(); g.moveTo(-10, yy); g.quadraticCurveTo(0, yy + 4, 10, yy); g.stroke(); g.globalAlpha = 1; }
     else if (!F && !/grin|open|laugh/.test(a.mouth)) soft(0, M + 24, 15, 5, '150,70,60', 0.28);
@@ -366,9 +373,9 @@ function drawEye(g, cx, cy, d, a, eyeC, ink) {
     case 'smile': closed = true; break;
     case 'wink': if (d === 1) closed = true; break;   // 記念撮影の「ウインク」のときだけ(ふだんの顔では選べない。ノブさん 11-22)
     case 'ai': h *= 1.12; w *= 1.08; tilt = 0.06; break;   // アイちゃん
-    case 'ne1': w *= 1.06; h *= 1.0; tilt = 0.08; break;   // 大将ノブ: やさしい大きめの目(少したれ目)
-    case 'ne2': w *= 1.1; h *= 0.92; tilt = 0.11; break;
-    case 'ne3': w *= 1.04; h *= 1.08; tilt = 0.05; break;
+    case 'ne1': w *= 0.98; h *= 0.92; tilt = 0.08; break;   // 大将ノブ: やさしい大きめの目(少したれ目)
+    case 'ne2': w *= 1.02; h *= 0.84; tilt = 0.11; break;
+    case 'ne3': w *= 0.97; h *= 1.0; tilt = 0.05; break;
   }
   const z = a.eyeSize || 1; w *= z; h *= z;
   g.save(); g.translate(cx, cy); g.rotate(tilt * d); g.scale(d, 1);   // ここから先は x+ が いつも 外がわ
@@ -450,7 +457,7 @@ function hairShell(D, R, o) {
   return g;
 }
 /* ---------- 毛の束: 根もとが太く、先が とがった 平たい束 ---------- */
-function strandGeo(pts, w0, flat = 0.4, blunt = 0, wave = 0) {
+function strandGeo(pts, w0, flat = 0.4, blunt = 0, wave = 0, base = 0.3, pw = 2.7) {
   const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.35);
   // 段の数は束の長さに合わせる(短い前髪は6段、長い髪は14段まで)。前は全部14段だった(2026-11-19 軽くした)
   const S = window.__strandFull ? 14 : Math.max(6, Math.min(11, Math.ceil(curve.getLength() / 0.028))), A = 5, pos = [], idx = [];
@@ -460,7 +467,7 @@ function strandGeo(pts, w0, flat = 0.4, blunt = 0, wave = 0) {
     curve.getPointAt(t, P); curve.getTangentAt(t, T);
     C.set(0, Math.min(P.y, 0), 0); N.copy(P).sub(C).normalize(); N.addScaledVector(T, -N.dot(T)).normalize();
     B.crossVectors(T, N).normalize();
-    let w = w0 * (t < 0.18 ? 0.42 + 0.58 * Math.sin(t / 0.18 * Math.PI / 2) : 1 - Math.pow((t - 0.18) / 0.82, 2.7) * (1 - blunt * 0.8));
+    let w = w0 * (t < 0.18 ? base + (1 - base) * Math.sin(t / 0.18 * Math.PI / 2) : 1 - Math.pow((t - 0.18) / 0.82, pw) * (1 - blunt * 0.8));
     w = Math.max(w, w0 * 0.03);
     const wv = wave ? Math.sin(t * Math.PI * 3) * wave : 0;
     for (let k = 0; k < A; k++) {
@@ -473,6 +480,7 @@ function strandGeo(pts, w0, flat = 0.4, blunt = 0, wave = 0) {
   for (let i = 0; i < S; i++) for (let k = 0; k < A; k++) { const a = i * A + k, b = i * A + (k + 1) % A, c = a + A, d = b + A; idx.push(a, c, b, b, c, d); }
   const tip = pos.length / 3; const L = curve.getPointAt(1); pos.push(L.x, L.y, L.z);
   for (let k = 0; k < A; k++) idx.push(S * A + k, tip, S * A + (k + 1) % A);
+  const root = pos.length / 3; pos.push(...curve.getPointAt(0).toArray()); for (let k = 0; k < A; k++) idx.push((k + 1) % A, root, k);   // 根もとも ふさぐ(中が 黒く見えないように)
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
@@ -544,13 +552,18 @@ function buildHair(head, a, R, D) {
   const add = (geo, color = hc, line = 0.0035) => { hairTint(geo, R); const m = tm(geo, color, 0, 0, 0, line); m.material = toon(color, { vertexColors: true }); head.add(m); return m; };
   let VOL = 0.07;
   const shell = (o) => { VOL = o.vol ?? 0.07; const m = add(hairShell(D, R, Object.assign({ f: 0.95, s: 1.65, b: 2.0, vol: 0.07, crown: 0.03 }, o)), o.color || hc, 0); m.material = toon(o.color || hc, { side: THREE.DoubleSide, vertexColors: true }); return m; };
-  const st = (s, w = 0.03, flat = 0.4, blunt = 0, color) => { if (s.vol == null) s.vol = VOL; return add(strandGeo(strandPath(D, R, s), w, flat, blunt, s.wave || 0), color); };
+  const st = (s, w = 0.03, flat = 0.4, blunt = 0, color) => { if (s.vol == null) s.vol = VOL; return add(strandGeo(strandPath(D, R, s), w, flat, blunt, s.wave || 0), color, s.nl ? 0 : undefined); };
   const spike = (th, ph, len, w = 0.05, back = 0.35) => {   // ツンツン: 根もとから 外へ、少し上・後ろへ
     if (HAT) return;
     const r = R * (1.06 + VOL * Math.pow(Math.max(0, Math.cos(th)), 1.4)); const p0 = sp(D, R, th, ph, r * 0.97);
     const n = p0.clone().normalize(); const up = new THREE.Vector3(0, 1, -back).normalize();
     const pts = [p0, p0.clone().addScaledVector(n, len * 0.45).addScaledVector(up, len * 0.15), p0.clone().addScaledVector(n, len * 0.8).addScaledVector(up, len * 0.35), p0.clone().addScaledVector(n, len).addScaledVector(up, len * 0.55)];
-    add(strandGeo(pts, w, 0.55));
+    add(strandGeo(pts, w, 0.6, 0, 0, 0.95, 1.25));
+  };
+  const sweepBack = (th0, ph0, th1, ph1, w, rise = 0.1, nl) => {
+    const S = new THREE.Vector3(Math.sin(th0) * Math.sin(ph0), Math.cos(th0), Math.sin(th0) * Math.cos(ph0)), E = new THREE.Vector3(Math.sin(th1) * Math.sin(ph1), Math.cos(th1), Math.sin(th1) * Math.cos(ph1)), an = S.angleTo(E), pts = [];
+    for (let i = 0; i <= 12; i++) { const t = i / 12, v = S.clone().multiplyScalar(Math.sin((1 - t) * an) / Math.sin(an)).addScaledVector(E, Math.sin(t * an) / Math.sin(an)), th = Math.acos(Math.max(-1, Math.min(1, v.y))), r = R * (1.05 + VOL * Math.pow(Math.max(0, Math.cos(th)), 1.4) + rise * Math.sin(Math.min(1, t * 1.15 + 0.06) * Math.PI) * (1 - t * 0.35)); pts.push(new THREE.Vector3(...D(v.x * r, v.y * r, v.z * r, R))); }
+    add(strandGeo(pts, w, 0.42, 0, 0, 0.72), hc, nl ? 0 : undefined);
   };
   const row = (n, from, to, f) => { for (let k = 0; k < n; k++) { const t = n === 1 ? 0.5 : k / (n - 1); f(from + (to - from) * t, t, k); } };
   const jit = (k, amt) => (Math.sin(k * 12.9898) * 43758.5453 % 1) * amt;
@@ -568,7 +581,7 @@ function buildHair(head, a, R, D) {
       case 'nagashi': row(9, -0.95, 0.8, (ph, t, k) => st({ th: 0.32, ph, len: endLen(0.32, 1.3 + t * 0.25), leave: 3, sweep: 0.55 }, 0.034, 0.38)); break;
       case 'center': [-1, 1].forEach((sg) => row(4, 0.12, 0.9, (ph, t, k) => st({ th: 0.3, ph: sg * ph, len: endLen(0.3, 1.38 + t * 0.12), leave: 3, sweep: sg * 0.6, puff: 0.05 }, 0.036, 0.38))); break;
       case 'long': row(9, -0.9, 0.9, (ph, t, k) => st({ th: 0.35, ph, len: endLen(0.35, 1.6 + jit(k, 0.05)), leave: 3, sweep: 0.15 }, 0.032, 0.38)); break;
-      case 'up': row(8, -0.75, 0.75, (ph, t, k) => st({ th: 0.95, ph, len: R * 0.95, up: true, rise: 0.17 + jit(k, 0.05), sweep: 0.25 + (t - 0.5) * 0.4 }, 0.062, 0.35)); break;   // かき上げ(アップバング)
+      case 'up': row(7, -0.95, 0.95, (ph, t, k) => sweepBack(0.8 - Math.abs(ph) * 0.05, ph, 0.75, Math.PI - ph * 0.8 - 0.5, 0.07, 0.2 + jit(k, 0.04))); break;   // かき上げ(アップバング)
       case 'short': row(8, -0.8, 0.8, (ph, t, k) => st({ th: 0.4, ph, len: endLen(0.4, 1.12 + jit(k, 0.06)), leave: 3, sweep: 0.2 }, 0.04, 0.4)); break;
       case 'sideswept': row(8, -0.9, 0.7, (ph, t, k) => st({ th: 0.3, ph, len: endLen(0.3, 1.25 + t * 0.2), leave: 3, sweep: 0.75, puff: 0.06 }, 0.042, 0.38)); break;
       default: row(9, -0.85, 0.85, (ph, t, k) => st({ th: 0.4, ph, len: endLen(0.4, 1.3 + jit(k, 0.08)), leave: 3, sweep: 0.05 * Math.sin(k), wave: a.hair === 'perm' ? 0.01 : 0, curl: a.hair === 'perm' ? 0.15 : 0 }, 0.036, 0.4)); // down: 下ろす(ぎざぎざ)
@@ -599,7 +612,7 @@ function buildHair(head, a, R, D) {
   // 顔まわり(触角): 顔の横に そう 長めの毛。あると顔が小さく かわいく見える
   const frame = (endY = -0.95, w = 0.032, curl = -0.15, wave = 0) => [-1, 1].forEach((sg) => { [0.98, 1.12].forEach((ph, k) => st({ th: 0.5 + k * 0.08, ph: sg * ph, endY: endY + k * 0.12, curl, flare: 0.02, sweep: 0, wave, leave: 1.42, inward: 0.3 }, w * 1.15 - k * 0.004)); });
   // てっぺん: つむじ(後ろの上)から 流れる毛
-  const crown = (n = 14, len = 1.0) => { if (HAT) return; for (let k = 0; k < n; k++) { const ph = Math.PI + (k / n - 0.5) * Math.PI * 1.9; st({ th: 0.24, ph, endY: null, len: R * len, leave: 3, lift: -0.012, sweep: 0 }, 0.06, 0.28); } };
+  const crown = (n = 14, len = 1.0) => { if (HAT) return; for (let k = 0; k < n; k++) { const ph = Math.PI + (k / n - 0.5) * Math.PI * 1.9; st({ th: 0.24, ph, endY: null, len: R * len, leave: 3, lift: -0.012, sweep: 0, nl: 1 }, 0.066, 0.28); } };
   // 結び目へ 引っぱられる毛(ポニーテール・ツインテール・おだんご): 生えぎわから 結び目まで 頭の表面を通る
   const pull = (tieTh, tiePh, n = 16, w = 0.05, back = -2) => {
     const T = sp(D, R, tieTh, tiePh, 1).normalize();
@@ -679,14 +692,16 @@ function buildHair(head, a, R, D) {
       case 'medium':   shell({ f: 0.85, s: 1.85, b: 2.2, vol: 0.09, part: -0.4 }); crown(); frame(-0.7, 0.03, -0.1); fSides(-0.75, 4, -0.2, 0.046); fBacks(-0.85, 11, -0.15, 0.054); break;
       case 'wolf':     shell({ f: 0.88, s: 1.75, b: 2.2, vol: 0.1, crown: 0.05 }); crown(13, 0.95); fSides(-0.35, 3, 0.28, 0.045, 0, 1.25, 1.85); fBacks(-1.3, 10, 0.4, 0.05); break;
       case 'perm':     shell({ f: 0.85, s: 1.8, b: 2.15, vol: 0.15 }); crown(14, 1.0); fSides(-0.42, 4, 0.22, 0.05, 0.013); fBacks(-0.62, 11, 0.28, 0.058, 0.015);
-        if (!HAT) for (let k = 0; k < 10; k++) st({ th: 0.3 + (k % 2) * 0.3, ph: (k / 10) * Math.PI * 2, len: L(0.55), lift: 0.05, puff: 0.12, curl: 0.35, wave: 0.012, leave: 1.3 }, 0.045); break;
+        if (!HAT) [[0.12, 1, 0, 0.34], [0.55, 7, 0, 0.32], [1.0, 10, 0.5, 0.3], [1.42, 9, 0, 0.26]].forEach(([th, n, o, sz], q) => { for (let k = 0; k < n; k++) {
+          const ph = (k + o) / n * Math.PI * 2, fr = Math.abs(Math.atan2(Math.sin(ph), Math.cos(ph))); if ((q === 2 && fr < 0.75) || (q === 3 && fr < 1.2)) continue;
+          const c = sp(D, R, th, ph, R * (1.02 + VOL * Math.pow(Math.max(0, Math.cos(th)), 1.4))), b = new THREE.SphereGeometry(R * (sz + jit(k + q * 7, 0.05)), 12, 9); b.scale(1, 0.92, 1); b.translate(c.x, c.y, c.z); add(b, hc, 0.003); } }); break;
       case 'spiky':    shell({ f: 0.92, s: 1.6, b: 1.95, vol: 0.07 }); fSides(-0.08, 3, 0.1, 0.04, 0, 1.3, 1.9); fBacks(-0.38, 9, 0.12, 0.05, 0, 2.2);
-        row(6, -Math.PI * 0.85, Math.PI * 0.85, (ph, t, k) => spike(0.35, ph + Math.PI, L(0.5) + jit(k, 0.03), 0.075, 0.8));   // てっぺん: 後ろへ
-        row(8, -Math.PI * 0.9, Math.PI * 0.9, (ph, t, k) => spike(0.8, ph + Math.PI, L(0.42) + jit(k + 3, 0.03), 0.07, 0.5)); spike(0.05, 0, L(0.5), 0.08, 0.6); break;
-      case 'back':     shell({ f: 0.62, s: 1.6, b: 2.05, vol: 0.09 }); row(11, -1.05, 1.05, (ph) => comb(ph, 0.05, 2.0, 0.62)); [-1, 1].forEach((sg) => row(3, 1.2, 1.6, (ph) => comb(sg * ph, 0.045, 1.9, 1.25)));
+        row(9, -Math.PI * 0.89, Math.PI * 0.89, (ph, t, k) => spike(0.42, ph + Math.PI, L(0.46) + jit(k, 0.035), 0.056, 0.7));
+        row(13, -Math.PI * 0.93, Math.PI * 0.93, (ph, t, k) => { const f = Math.abs(ph) < 1.1; spike(f ? 1.0 : 0.82, ph + Math.PI, L(f ? 0.36 : 0.4) + jit(k + 3, 0.03), 0.054, 0.4); }); spike(0.05, 0, L(0.46), 0.056, 0.6); break;
+      case 'back':     shell({ f: 0.8, s: 1.6, b: 2.05, vol: 0.09 }); row(9, -1.15, 1.15, (ph) => sweepBack(0.84 + Math.abs(ph) * 0.12, ph, 1.35, Math.PI - ph * 0.75, 0.066, 0.05)); [-1, 1].forEach((sg) => row(3, 1.2, 1.6, (ph) => comb(sg * ph, 0.045, 1.9, 1.25)));
         fBacks(-0.5, 9, -0.1, 0.05, 0, 2.2); break;
       case 'long':     shell({ f: 0.85, s: 1.75, b: 2.05, vol: 0.06, part: 0 }); pull(1.35, Math.PI, 16); frame(-0.8, 0.03, -0.1); roundTail(0, -R * 0.32, -R * 1.0, L(1.3), 0, 9, 0.028, 0, 0.1); break;
-      case 'buzz':     { const m = add(hairShell(D, R, { f: 0.98, s: 1.6, b: 1.95, vol: 0.012, crown: 0 }), mixC(hc, skinC, 0.15), 0.003); m.scale.setScalar(1.0); } head.userData.hairR = R * 1.07; return;   // ぼうず: 地肌に近い色の短い毛
+      case 'buzz':     { const m = add(hairShell(D, R, { f: 1.0, s: 1.62, b: 1.98, vol: 0.02, crown: 0 }), mixC(hc, skinC, 0.14), 0.003); m.material = toon(mixC(hc, skinC, 0.14)); } head.userData.hairR = R * 1.07; return;   // ぼうず: 地肌に近い色の短い毛
       case 'nobu': {   // 大将ノブ専用(2026-11-21): 前髪を上げて おでこを見せる(ツンツンでも オールバックでもない)。横は短め、えり足なし。黒
         const v = a.nHair || 'n1';
         const sd = add(hairShell(D, R, { f: 0.95, s: 1.66, b: 1.9, vol: 0.016, crown: 0 }), mixC(hc, skinC, 0.03), 0.003); sd.scale.setScalar(1.0);   // 横と後ろ: 短く そろえた毛
@@ -696,8 +711,7 @@ function buildHair(head, a, R, D) {
         shell({ f: P.f, s: 1.45, b: 1.72, vol: P.vol });   // 上: ふんわり(横・後ろとの段差は小さく)
         crown(15, 0.8);
         if (!HAT) {
-          row(P.n, -1.0, 1.0, (ph, t, k) => st({ th: P.f + 0.03, ph, len: R * (P.len + jit(k, 0.06)), up: true, rise: P.rise + jit(k + 2, 0.05), sweep: P.sw + (t - 0.5) * 0.3 }, P.w, 0.3, 0.3));   // 前髪: 根もとから 立ち上げて 後ろへ流す(てっぺんで まとまらない長さ)
-          row(P.n - 3, -0.75, 0.75, (ph, t, k) => st({ th: P.f + 0.2, ph: ph + 0.06, len: R * (P.len * 0.75 + jit(k + 4, 0.05)), up: true, rise: P.rise * 0.6, sweep: P.sw * 0.8 }, P.w * 0.95, 0.3, 0.3));   // 2段目(厚み)
+          row(8, -1.08, 1.08, (ph, t, k) => sweepBack(P.f + 0.05 + Math.abs(ph) * 0.05, ph, 0.95, Math.PI - ph * 0.7 - P.sw * 1.5, P.w * 1.02, P.rise * 0.95 + jit(k, 0.03)));   // 前髪: 生えぎわから 立ち上げて、横・後ろへ 長く流す
         }
         VOL = P.vol; break; }
       default: shell({}); crown();
@@ -1144,27 +1158,8 @@ function buildAvatar(raw, opt = {}) {
   const face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: faceTexture(a), transparent: true, depthWrite: false }));
   skull.add(face);
   if (a.special === 'nobu') {   // 大将ノブ: 高い鼻(顔から少し出た形)
-    const big = a.nNose === 2 ? 1.18 : 1, np = sp(D, R, 1.68, 0, R * 0.99), nose = tm(new THREE.SphereGeometry(R * 0.075 * big, 14, 10), shade(skinC, 0.97), np.x, np.y, np.z, LN * 0.6);
-    nose.scale.set(0.6, 1.3, 1.25); nose.rotation.x = -0.3; skull.add(nose);
-  }
-  if (!f && a.nBeard) {   // ひげ: あごの形に そった殻(あごひげ=あごの先、フル=もみあげから あご全体、ぶしょう=うすく)
-    const hcB = a.nBeardC ? a.nBeardC : a.nBeard === 'b5' ? '#5a4a40' : shade(AVATAR.color(AVATAR.HAIR_COLOR, a.hairColor), 0.92);   // b5 は うすい色(地肌が少し すける感じ)
-    const kind = a.beard, ph = kind === 'chin' ? (a.nBeard === 'b4' ? 0.95 : a.nBeard === 'b5' ? 0.46 : 0.62) : 1.45, th0 = kind === 'chin' ? (a.nBeard === 'b4' ? 2.18 : a.nBeard === 'b5' ? 2.36 : 2.25) : kind === 'full' ? 1.95 : 1.9;   // b5: 大将ノブの うすく小さい あごひげ   // b4: 大将ノブの 広めの あごひげ
-    const bg = new THREE.SphereGeometry(R * (kind === 'stubble' ? 1.006 : 1.03), 28, 14, Math.PI / 2 - ph, ph * 2, th0, Math.PI - 0.1 - th0), bp = bg.attributes.position;
-    for (let i = 0; i < bp.count; i++) {   // 上のふちを ぎざぎざに、あご先は 少し ふくらませる
-      const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i), th = Math.acos(Math.max(-1, Math.min(1, y / (R * 1.03))));
-      const bulge = kind === 'stubble' ? 1 : 1 + 0.07 * Math.pow(Math.max(0, (th - th0) / (Math.PI - th0)), 1.2) * Math.max(0, z / R);
-      bp.setXYZ(i, x * bulge, y * (kind === 'stubble' ? 1 : 1.02), z * bulge);
-      if (a.nBeard) {   // 大将ノブ: 横のはしを あご先へ下げて、Uの字の やわらかい形に(ななめから見て 縦に切れて見えないように 11-22)
-        const X = bp.getX(i), Y = bp.getY(i), Z = bp.getZ(i), r = Math.hypot(X, Y, Z), t0 = Math.acos(Math.max(-1, Math.min(1, Y / r)));
-        const e = Math.min(1, Math.abs(Math.atan2(X, Z)) / ph), t1 = t0 + (Math.PI - 0.12 - t0) * 0.42 * Math.pow(e, 3), sr = Math.sin(t1) / Math.max(1e-4, Math.sin(t0));
-        bp.setXYZ(i, X * sr, r * Math.cos(t1), Z * sr);
-      }
-    }
-    deformGeo(bg, D, R);
-    if (kind === 'stubble') skull.add(new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: '#3a2a24', transparent: true, opacity: 0.2, depthWrite: false })));
-    else if (a.nBeard === 'b5') skull.add(new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: '#2a1e18', transparent: true, opacity: 0.5, depthWrite: false })));   // 大将ノブ: うすい あごひげ(地肌が すける)
-    else { const bm = tm(bg, hcB, 0, 0, 0, LN); skull.add(bm); }
+    const big = a.nNose === 2 ? 1.18 : 1, np = sp(D, R, 1.90, 0, R * 0.985), nose = tm(new THREE.SphereGeometry(R * 0.075 * big, 14, 10), skinC, np.x, np.y, np.z, 0);
+    nose.scale.set(0.82, 1.12, 1.05); nose.rotation.x = -0.22; skull.add(nose);
   }
   const nHair0 = skull.children.length;
   buildHair(skull, a, R, D);
@@ -1344,7 +1339,7 @@ function buildAcc(head, body, a, R, f) {
     case 'thin': glasses('#b8963a', true); break;
     case 'sun': glasses('#1a1414', false, true); break;
     case 'cap': {   // キャップ: 前が高く後ろが低い山(6枚はぎ)+ てっぺんのボタン + 前に出る つば
-      const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.1), cc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), g = new THREE.Group();
+      const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.07), cc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), g = new THREE.Group();
       g.position.set(0, R * 0.12, -R * 0.02); g.rotation.x = -0.18; head.add(g); regHat(head, g, { kind: 'dome', r: HR * 1.1, sy: 0.86, th: 1.5 });
       const dome = new THREE.SphereGeometry(HR * 1.1, 30, 14, 0, Math.PI * 2, 0, 1.5), dp = dome.attributes.position;
       for (let i = 0; i < dp.count; i++) { const z = dp.getZ(i), y = dp.getY(i); dp.setY(i, y * 0.86 + Math.max(0, z / HR) * 0.04 * HR); }   // 前を少し高く、全体は少し平たく
@@ -1355,10 +1350,10 @@ function buildAcc(head, body, a, R, f) {
       const brim = new THREE.CylinderGeometry(HR * 0.9, HR * 0.9, 0.012, 28, 1, false, -Math.PI * 0.45, Math.PI * 0.9), bp = brim.attributes.position;
       for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), z = bp.getZ(i); bp.setZ(i, z * 0.82); bp.setY(i, bp.getY(i) - Math.pow(x / HR, 2) * 0.05 * HR); }   // 左右が少し下がる、ゆるいカーブ
       brim.computeVertexNormals();
-      const bm = tm(brim, shade(cc, 0.85), 0, HR * 0.2, HR * 0.6, 0.003); bm.rotation.x = 0.1; g.add(bm);
+      const bm = tm(brim, shade(cc, 0.85), 0, HR * 0.13, HR * 0.72, 0.003); bm.rotation.x = 0.24; g.add(bm);
       break; }
     case 'beanie': {   // ニット帽: 頭を深くおおう 編み目の帽子 + 折り返しのふち + ぼんぼり
-      const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.1), bc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), g = new THREE.Group(); g.position.set(0, R * 0.06, -R * 0.03); g.rotation.x = -0.12; head.add(g); regHat(head, g, { kind: 'dome', r: HR * 1.12, sy: 1.06, th: 1.62 });
+      const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.07), bc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), g = new THREE.Group(); g.position.set(0, R * 0.06, -R * 0.03); g.rotation.x = -0.12; head.add(g); regHat(head, g, { kind: 'dome', r: HR * 1.12, sy: 1.06, th: 1.62 });
       const dome = new THREE.SphereGeometry(HR * 1.12, 32, 16, 0, Math.PI * 2, 0, 1.62), dp = dome.attributes.position;
       for (let i = 0; i < dp.count; i++) dp.setY(i, dp.getY(i) * 1.06);
       dome.computeVertexNormals();
