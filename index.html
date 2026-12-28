@@ -2,6 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<!-- 守り: 自分のファイルのほかの命令・通信は 動かさない(直書きの命令も動かないので、足すときは js/ のファイルにする。2026-12-29) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://www.youtube.com https://*.firebasedatabase.app; frame-src 'self' https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#140c08">
 <title>居酒屋ノブ</title>
@@ -189,26 +191,15 @@
   </div>
 </div>
 
+<script src="js/boot.js"></script>
 <script src="js/config.js"></script>
 <script src="js/avatar-data.js"></script>
 <script src="js/net.js"></script>
-<script type="module" src="js/scene3d.js" onerror="window.IZ3D_FAIL=1"></script>
-<script nomodule>window.IZ3D_FAIL = 1;</script>
+<script type="module" src="js/scene3d.js"></script>
+<script nomodule src="js/nomodule.js"></script>
 <script src="js/game-kit.js"></script>
 <script src="js/app.js"></script>
-<script>
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
-  }
-</script>
-<script>
-  window.INSTALL_GATE = { id: 'izakaya', name: '居酒屋ノブ', icon: 'icon-192.png',
-    tagline: '週に一度、1時間だけ開く居酒屋',
-    desc: 'すべて無料です。スマホの中の小さな居酒屋。カウンター7席で、相談ごとでも世間話でも、なんでも話せる1時間。料理とお酒、みんなで同じ曲も。',
-    points: ['自分そっくりのアバターで座れる', '焼き鳥・おでん・ビールが出てくる', '曲はみんなでリクエスト'],
-    shots: ['shots/1.jpg', 'shots/2.jpg', 'shots/3.jpg'], badges: ['無料', '広告なし', '登録なし'], color: '#c8261c', playLabel: '▶ このまま入る',
-    note: 'すべて無料です ・ お話にはインターネットが必要です' };
-</script>
+<script src="js/gate.js"></script>
 <script src="install.js"></script>
 </body>
 </html>
