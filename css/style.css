@@ -939,3 +939,17 @@ button.chip.on { background: rgba(232,163,61,.9); color: var(--ink); } button.ch
 .side-pick button.on::after { content: '✓'; position: absolute; top: -6px; right: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 /* 言葉の途中で 改行しない(iPhone は auto-phrase が効かないので、空白と「、」で 折る) */
 #emptyNote, #emptyNote small, .toast, #shBody .ph-grid button { word-break: keep-all; overflow-wrap: anywhere; }
+.pb-card { max-height: calc(100dvh - 32px); }
+.pb-card #pbNote { text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+#pbClose { min-height: 44px; padding: 8px 28px; border-radius: 999px; background: #e2cfa4; color: var(--ink); }
+@media (orientation: landscape) and (max-height: 520px) {   /* 横向き: 集合は左・選ぶ所は右 */
+  .photo-ui { left: 50%; justify-content: flex-start; background: rgba(20,12,8,.88); }
+  .ph-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: none; padding: 8px 14px 2px; }
+  .ph-title { font-size: 14px; text-align: left; } .ph-count { font-size: 38px; }
+  .ph-pick { flex: 1; min-height: 0; max-height: none; background: none; border-radius: 0; padding: 4px 14px calc(8px + env(safe-area-inset-bottom)); }
+  .pb-card { display: grid; grid-template-columns: auto minmax(200px, 1fr); column-gap: 16px; width: auto; max-width: 720px; align-content: center; justify-items: center; }
+  .pb-card img { grid-row: 1 / 5; width: auto; max-width: 50vw; max-height: calc(100dvh - 60px); margin: 0; }
+  .pb-card .pb-title { align-self: end; } .pb-card .btn-row { grid-column: 2; margin: 0; } #pbNote, #pbClose { grid-column: 2; }
+}
+@media (orientation: portrait) { .pb-card img { width: auto; max-width: 100%; max-height: calc(100dvh - 285px); margin: 0 auto 10px; } }
+@media (orientation: landscape) and (max-height: 520px) { .pb-card { grid-template-rows: 1fr auto auto 1fr; } .pb-card .btn-row { align-items: center; align-self: center; } #pbClose { align-self: start; } }

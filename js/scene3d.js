@@ -2385,7 +2385,8 @@ function createShop(canvas, opts) {
     const k = 1 - Math.pow(0.002, dt);
     camPos.lerp(wantPos, k); camLook.lerp(wantLook, k);
     camera.position.copy(camPos); camera.lookAt(camLook);
-    if (photo) { if (viewApplied) { viewApplied = 0; camera.clearViewOffset(); } photoCam(camera, baseAspect, true); }
+    if (photo) { if (viewApplied) { viewApplied = 0; camera.clearViewOffset(); } photoCam(camera, baseAspect, true);
+      if (window.innerWidth > window.innerHeight && window.innerHeight < 520) { const w = canvas.clientWidth, h = canvas.clientHeight; camera.setViewOffset(w, h, w * 0.24, 0, w, h); viewApplied = -1; } }   // スマホの横向き: 集合は 左がわ、選ぶ板は 右がわ(12-29)
     if (window.__cam) { camera.position.set(...window.__cam[0]); camera.lookAt(...window.__cam[1]); camera.fov = window.__cam[2] || camera.fov; camera.updateProjectionMatrix(); }   // 確認用(棚などを近くで撮る)
     if (!photo) { const zf = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(wantFov / 2)) / view.zoom));   // アップ = 見る広さをせまく
       if (Math.abs(camera.fov - zf) > 0.05) { camera.fov += (zf - camera.fov) * Math.min(1, k * 2.5); camera.updateProjectionMatrix(); } }
@@ -2436,11 +2437,13 @@ function createShop(canvas, opts) {
   let photo = null;
   function photoCam(cam, aspect, live) {
     const d = photo.cam.distanceTo(photo.look), vf = 2 * Math.atan((photo.top - photo.bot) / 2 / d), hf = 2 * Math.atan(photo.half / d);
-    const fv = Math.max(vf, 2 * Math.atan(Math.tan(hf / 2) / aspect));
+    // 画面で見ている間(たて長のスマホ)は、下の「選ぶ」板の すぐ上に 前の列の胸が来るようにする(板の高さは 毎回はかる。前の列の顔が かくれていた 12-29)
+    const lv = live && aspect < 0.85; if (lv) { const pn = document.getElementById('phPick'), rc = pn && pn.getBoundingClientRect(), g = rc && rc.height ? Math.max(0.5, Math.min(0.85, rc.top / window.innerHeight + 0.02)) : 0; if (g) photo.panel = g; }
+    const pt = photo.panel || 0.76, tall = photo.top - photo.bot;
+    const fv = Math.max(vf, 2 * Math.atan(Math.tan(hf / 2) / (aspect * (live && aspect > 1 && window.innerHeight < 520 ? 0.5 : 1))), lv ? 2 * Math.atan(tall / 2 / d / (pt - 0.12)) : 0);
     // 横に合わせて広くなったぶんは 上(背景)へ回し、下のはし(前の列の胸)は動かさない
     const extra = d * Math.tan(fv / 2) - (photo.top - photo.bot) / 2;
-    // 画面で見ている間(たて長のスマホ)は、下の「選ぶ」パネルに かくれないよう 集合を画面の上寄りに出す
-    const up = live && aspect < 0.85 ? 0.24 * 2 * d * Math.tan(fv / 2) : 0;
+    const up = lv ? (1 - pt) * 2 * d * Math.tan(fv / 2) : 0;
     cam.position.copy(photo.cam); cam.lookAt(photo.look.x, photo.look.y + Math.max(0, extra) - up, photo.look.z);
     cam.fov = THREE.MathUtils.radToDeg(fv); cam.aspect = aspect; cam.updateProjectionMatrix();
   }
