@@ -768,6 +768,7 @@ function torsoR(f, y) { const P = TORSO_PTS[f ? 'f' : 'm']; if (y <= P[0][1]) re
 function chestZ(f, y, x = 0) {   // 胴の前の面の z(lathe の形 × 0.7 + 胸のふくらみ)
   const r = torsoR(f, y), xx = Math.min(Math.abs(x), r * 0.98);
   let z = Math.sqrt(r * r - xx * xx) * 0.7;
+  if (y > 0.395) { const k = Math.min(1, (y - 0.395) / 0.025); z = Math.max(z, (Math.sqrt(Math.max(0, 0.0026 - x * x)) - 0.004) * k); }   // えりもと: 首の太さより 前に(えりが 首に うまらない)
   if (f) z += 0.03 * Math.exp(-Math.pow((y - 0.3) / 0.045, 2)) * Math.max(0, 1 - xx / 0.11); else z += 0.012 * Math.exp(-Math.pow((y - 0.31) / 0.06, 2));
   return z;
 }
@@ -839,11 +840,12 @@ function buildTop(body, a, f, cc) {
     put(onChest(shapeGeo([[-0.013, 0.012], [0.013, 0.012], [0.009, -0.012], [-0.009, -0.012]], 0.012, 0.002), f, 0, 0.405, 0.006), shade(color, 0.85));
     put(onChest(shapeGeo([[-0.008, 0], [0.008, 0], [0.021, -0.15], [0, -0.178], [-0.021, -0.15]], 0.004, 0.0015), f, 0, 0.393, 0.006), color);
   };
-  const collarWings = (color, spread = 1) => [-1, 1].forEach((s) => {   // シャツのえり(とがった三角)
+  const collarWings = (color, spread = 1) => stand(color) || [-1, 1].forEach((s) => {   // シャツのえり(とがった三角)
     const g = shapeGeo([[0, 0], [s * 0.05 * spread, -0.008], [s * 0.022, -0.06]], 0.004, 0.0015);
     const m = put(onChest(g, f, s * 0.012, 0.432, 0.012), color); m.rotation.x = -0.05;
   });
-  const vShirt = (color = W, h = 0.15) => put(onChest(shapeGeo([[-0.05, 0], [0.05, 0], [0, -h]], 0.002, 0), f, 0, 0.43, 0.002), color, 0);
+  const stand = (color, r = 0.044) => { const n = tm(new THREE.TorusGeometry(r, 0.0085, 7, 24), color, 0, 0.432, -0.003, 0.0015); n.rotation.x = Math.PI / 2 + 0.16; n.scale.set(1, 0.88, 1.5); body.add(n); };   // えりの立ち上がり(首と服の さかい目を きれいに)
+  const vShirt = (color = W, h = 0.15) => stand(color) || put(onChest(shapeGeo([[-0.05, 0], [0.05, 0], [0, -h]], 0.002, 0), f, 0, 0.43, 0.002), color, 0);
   const lapels = (color, low = 0.21) => [-1, 1].forEach((s) => {   // ジャケットのえり(切れこみの入った形)
     const g = shapeGeo([[s * 0.032, 0.0], [s * 0.056, 0.004], [s * 0.07, -0.03], [s * 0.056, -0.04], [s * 0.092, -0.068], [s * 0.05, -low * 0.8], [s * 0.004, -low], [s * 0.012, -low * 0.7]], 0.005, 0.0015);
     put(onChest(g, f, 0, 0.43, 0.01), shade(color, 0.88));
@@ -851,10 +853,10 @@ function buildTop(body, a, f, cc) {
   const buttons = (n, x = 0, color = '#2a2a2a', y0 = 0.27, gap = 0.055) => { for (let k = 0; k < n; k++) { const y = y0 - k * gap; body.add(tm(new THREE.SphereGeometry(0.0065, 8, 6), color, x, y, chestZ(f, y, x) + 0.007, 0)); } };
   const placket = (color, y0 = 0.42, y1 = 0.05) => put(onChest(shapeGeo([[-0.011, y0], [0.011, y0], [0.011, y1], [-0.011, y1]], 0.002, 0), f, 0, 0, 0.003), color, 0);
   const pocket = (x, y, color, flap = false) => { put(onChest(shapeGeo([[-0.025, 0.02], [0.025, 0.02], [0.025, -0.02], [0, -0.026], [-0.025, -0.02]], 0.002, 0.001), f, x, y, 0.004), color); if (flap) put(onChest(shapeGeo([[-0.027, 0.024], [0.027, 0.024], [0.027, 0.008], [-0.027, 0.008]], 0.003, 0.001), f, x, y, 0.007), shade(color, 0.9)); };
-  const neckRib = (color, r = 0.046) => { const n = tm(new THREE.TorusGeometry(r, 0.01, 8, 24), color, 0, 0.43, 0.004, 0.002); n.rotation.x = Math.PI / 2 + 0.25; n.scale.y = 0.8; body.add(n); };
+  const neckRib = (color, r = 0.046) => { const n = tm(new THREE.TorusGeometry(r, 0.01, 8, 24), color, 0, 0.43, 0.004, 0.002); n.rotation.x = Math.PI / 2 + 0.13; n.scale.set(1, 0.86, 1.3); body.add(n); };
   const hem = (color) => { const r = tm(new THREE.CylinderGeometry(f ? 0.132 : 0.137, f ? 0.132 : 0.137, 0.035, 28, 1, true), color, 0, 0.02, 0, 0); r.scale.z = 0.71; body.add(r); };
   const crossCollar = (color, w = 0.034) => [-1, 1].forEach((s) => put(onChest(shapeGeo([[s * 0.0, 0.0], [s * w, 0.0], [-s * 0.07 + s * w, -0.3], [-s * 0.07, -0.3]], 0.004, 0.001), f, s * 0.035, 0.43, 0.004 + (s > 0 ? 0.004 : 0)), color));
-  const roundCollar = (color) => [-1, 1].forEach((s) => { const g = new THREE.CircleGeometry(0.035, 24, s > 0 ? -Math.PI / 2 : Math.PI / 2, Math.PI); put(onChest(g, f, s * 0.004, 0.425, 0.012), color, 0.002); });
+  const roundCollar = (color) => stand(color) || [-1, 1].forEach((s) => { const g = new THREE.CircleGeometry(0.035, 24, s > 0 ? -Math.PI / 2 : Math.PI / 2, Math.PI); put(onChest(g, f, s * 0.004, 0.401, 0.012), color, 0.002); });
   const ribbon = (color) => { [-1, 1].forEach((s) => put(onChest(shapeGeo([[0, 0], [s * 0.035, 0.016], [s * 0.035, -0.016]], 0.006, 0.002), f, 0, 0.4, 0.016), color)); body.add(tm(new THREE.SphereGeometry(0.009, 8, 6), shade(color, 0.85), 0, 0.4, chestZ(f, 0.4) + 0.02, 0)); };
   const turtle = (color) => { const n = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.075, 20), toon(shade(color, 0.92), { map: fabricTex('rib') })); n.position.set(0, 0.455, 0); n.add(outlineOf(n.geometry, 0.002)); body.add(n); };   // タートルネック
   const ribbon2 = (y, color) => { [-1, 1].forEach((s) => put(onChest(shapeGeo([[0, 0], [s * 0.04, 0.02], [s * 0.04, -0.02]], 0.007, 0.002), f, 0, y, 0.03), color)); body.add(tm(new THREE.SphereGeometry(0.011, 8, 6), shade(color, 0.85), 0, y, chestZ(f, y) + 0.034, 0)); };   // 腰の リボン
@@ -865,6 +867,13 @@ function buildTop(body, a, f, cc) {
     const tip = tm(new THREE.ConeGeometry(0.045, 0.07, 12), cc, 0, 0.29, -0.1, 0.002); tip.rotation.x = Math.PI + 0.2; tip.scale.z = 0.6; body.add(tip);   // フードの先(下に すぼまる)
     const seam = tm(new THREE.TorusGeometry(0.06, 0.006, 6, 20, Math.PI), shade(cc, 0.82), 0, 0.36, -0.13, 0); seam.rotation.set(0, 0, Math.PI); seam.scale.set(1, 1.1, 1); body.add(seam);   // フードの ぬい目(まん中に たて)
   };
+  const belt = (y, h, color, out = 0.0045, line = 0.0015) => {   // ベルト・帯: 胴の太さに そわせた輪(横や後ろに はみ出さない)
+    const pts = []; for (let k = 0; k <= 4; k++) { const yy = y - h / 2 + h * k / 4; pts.push(new THREE.Vector2(torsoR(f, yy) + out * (k === 0 || k === 4 ? 0.35 : 1), yy)); }
+    const g = new THREE.LatheGeometry(pts, 32); g.scale(1, 1, 0.72); body.add(tm(g, color, 0, 0, 0, line)); };
+  const openFront = (cc2, white = W) => {   // 前を開けた 上着: 中の服 + 左右の えり(中の服を かくさない)
+    put(onChest(shapeGeo([[-0.045, 0.43], [0.045, 0.43], [0.042, 0.02], [-0.042, 0.02]], 0.002, 0), f, 0, 0, 0.002), white, 0); neckRib(white, 0.042);
+    [-1, 1].forEach((s) => put(onChest(shapeGeo([[s * 0.036, 0], [s * 0.056, 0.004], [s * 0.076, -0.045], [s * 0.062, -0.054], [s * 0.094, -0.08], [s * 0.05, -0.23], [s * 0.039, -0.24]], 0.005, 0.0015), f, 0, 0.43, 0.009), shade(cc2, 0.86)));
+    [-1, 1].forEach((s) => put(onChest(shapeGeo([[s * 0.039, 0.2], [s * 0.047, 0.2], [s * 0.047, 0.02], [s * 0.039, 0.02]], 0.003, 0.001), f, 0, 0, 0.005), shade(cc2, 0.8), 0)); };
   switch (a.top) {
     case 'suit': vShirt(W, 0.22); collarWings(W, 0.8); tie(['#8a1f2a', '#2a3a6a', '#3a5a3a', '#6a2a6a'][typeof a.topColor === 'number' ? a.topColor % 4 : 0]); lapels(cc); buttons(2, 0.028, '#151515', 0.17); pocket(-0.07, 0.14, shade(cc, 0.9), true); break;
     case 'suitopen': vShirt(W, 0.22); collarWings(W, 1.1); lapels(cc); buttons(2, 0.028, '#151515', 0.17); break;
@@ -876,20 +885,20 @@ function buildTop(body, a, f, cc) {
     case 'hoodie': { addHood(cc);
       [-1, 1].forEach((s) => { const y = 0.33; body.add(tm(new THREE.CylinderGeometry(0.003, 0.003, 0.09, 5), W, s * 0.028, 0.37, chestZ(f, 0.37, s * 0.028) + 0.006, 0)); body.add(tm(new THREE.CylinderGeometry(0.005, 0.005, 0.014, 6), '#c8c8c8', s * 0.028, 0.32, chestZ(f, 0.32, s * 0.028) + 0.006, 0)); });
       put(onChest(shapeGeo([[-0.075, 0.06], [0.075, 0.06], [0.085, -0.01], [-0.085, -0.01]], 0.003, 0.0015), f, 0, 0.1, 0.004), shade(cc, 0.92)); hem(shade(cc, 0.86)); break; }
-    case 'jacket': put(onChest(shapeGeo([[-0.045, 0.43], [0.045, 0.43], [0.045, 0.02], [-0.045, 0.02]], 0.002, 0), f, 0, 0, 0.002), W, 0); neckRib(W, 0.042); lapels(cc, 0.3); break;
+    case 'jacket': openFront(cc); break;
     case 'denim': put(onChest(shapeGeo([[-0.045, 0.43], [0.045, 0.43], [0.045, 0.02], [-0.045, 0.02]], 0.002, 0), f, 0, 0, 0.002), W, 0); collarWings(shade(cc, 0.85), 1.2); pocket(-0.062, 0.29, shade(cc, 0.88), true); pocket(0.062, 0.29, shade(cc, 0.88), true); buttons(3, 0.052, '#c8a04a', 0.24, 0.07); break;
     case 'work': collarWings(shade(cc, 0.85)); put(onChest(shapeGeo([[-0.003, 0.42], [0.003, 0.42], [0.003, 0.02], [-0.003, 0.02]], 0.002, 0), f, 0, 0, 0.004), '#9a9a9a', 0); pocket(-0.065, 0.29, shade(cc, 0.9), true); pocket(0.065, 0.29, shade(cc, 0.9), true); hem(shade(cc, 0.82)); break;
     case 'tee': neckRib(shade(cc, 0.86), 0.044); break;
     case 'blouse': roundCollar(lighten(cc, 0.45)); ribbon(shade(cc, 0.7)); buttons(3, 0, lighten(cc, 0.6), 0.36, 0.06); break;
-    case 'onepiece': roundCollar(W); body.add(tm(new THREE.CylinderGeometry(0.113, 0.115, 0.03, 28), shade(cc, 0.72), 0, 0.17, 0, 0.002)); ribbon(shade(cc, 0.6)); break;
+    case 'onepiece': roundCollar(W); belt(0.17, 0.03, shade(cc, 0.72)); ribbon(shade(cc, 0.6)); break;
     case 'ai': {   // アイちゃん専用: 大きな白い丸えり + 水色のリボン + 白いベルトに 水色の丸い留め具
       [-1, 1].forEach((s) => { const g = new THREE.CircleGeometry(0.078, 26, s > 0 ? -Math.PI / 2 : Math.PI / 2, Math.PI); put(onChest(g, f, s * 0.004, 0.425, 0.012), W, 0.002); });
       [-1, 1].forEach((s) => { const g = new THREE.RingGeometry(0.064, 0.071, 26, 1, s > 0 ? -Math.PI / 2 : Math.PI / 2, Math.PI); put(onChest(g, f, s * 0.004, 0.425, 0.0135), AI_C, 0); });   // えりの ふちの線
-      body.add(tm(new THREE.CylinderGeometry(0.113, 0.115, 0.03, 28), W, 0, 0.17, 0, 0.002));
+      belt(0.17, 0.03, W);
       body.add(tm(new THREE.SphereGeometry(0.011, 10, 8), AI_C, 0, 0.17, chestZ(f, 0.17) + 0.014, 0.0015));
       break; }
-    case 'ai_turtle': case 'ai_wide': turtle(cc); hem(shade(cc, 0.86)); if (a.top === 'ai_wide') { body.add(tm(new THREE.CylinderGeometry(0.135, 0.138, 0.03, 28), '#8a6a4a', 0, 0.045, 0, 0.002)); ribbon2(0.045, '#8a6a4a'); } break;
-    case 'ai_knitdress': neckRib(shade(cc, 0.85), 0.046); body.add(tm(new THREE.CylinderGeometry(0.114, 0.116, 0.014, 28), '#6a3a22', 0, 0.16, 0, 0.0015)); body.add(tm(new THREE.BoxGeometry(0.022, 0.018, 0.006), '#e8c04a', 0, 0.16, chestZ(f, 0.16) + 0.006, 0.001)); break;   // ニットのワンピース: 細い茶色のベルト + 金の留め具
+    case 'ai_turtle': case 'ai_wide': turtle(cc); hem(shade(cc, 0.86)); if (a.top === 'ai_wide') { belt(0.045, 0.03, '#8a6a4a'); ribbon2(0.045, '#8a6a4a'); } break;
+    case 'ai_knitdress': neckRib(shade(cc, 0.85), 0.046); belt(0.16, 0.014, '#6a3a22'); body.add(tm(new THREE.BoxGeometry(0.022, 0.018, 0.006), '#e8c04a', 0, 0.16, chestZ(f, 0.16) + 0.006, 0.001)); break;   // ニットのワンピース: 細い茶色のベルト + 金の留め具
     case 'ai_denim': neckRib(shade(cc, 0.88), 0.044); buttons(3, 0, lighten(cc, 0.55), 0.38, 0.055); break;   // ふんわり袖のトップス(胸元のリボンは つけない。ノブさん 2026-11-21)
     case 'ai_vdeep': { const sk = AVATAR.color(AVATAR.SKIN, a.skin);   // 深めのV: 首から胸元まで 肌
       put(onChest(shapeGeo([[-0.05, 0.435], [0.05, 0.435], [0, 0.3]], 0.002, 0), f, 0, 0, 0.003), sk, 0);
@@ -901,7 +910,7 @@ function buildTop(body, a, f, cc) {
       put(onChest(shapeGeo([[-0.05, 0.435], [0.05, 0.435], [0, 0.31]], 0.002, 0), f, 0, 0, 0.003), sk, 0);
       put(onChest(shapeGeo([[-0.06, 0.435], [-0.045, 0.437], [0.03, 0.29], [0.11, 0.2], [0.11, 0.17], [0.0, 0.25]], 0.003, 0.001), f, 0, 0, 0.007), shade(cc, 0.9));
       put(onChest(shapeGeo([[0.06, 0.435], [0.045, 0.437], [-0.006, 0.315], [0.01, 0.3]], 0.003, 0.001), f, 0, 0, 0.006), shade(cc, 0.82));
-      body.add(tm(new THREE.CylinderGeometry(0.114, 0.116, 0.016, 28), shade(cc, 0.7), 0, 0.17, 0, 0.0015)); break; }
+      belt(0.17, 0.016, shade(cc, 0.7)); break; }
     case 'ai_blouse': { const sk = AVATAR.color(AVATAR.SKIN, a.skin);   // とろみブラウス: 小さなVの えりもと + やわらかい ひだ
       put(onChest(shapeGeo([[-0.03, 0.435], [0.03, 0.435], [0, 0.37]], 0.002, 0), f, 0, 0, 0.003), sk, 0);
       [-1, 1].forEach((s) => put(onChest(shapeGeo([[s * 0.03, 0.436], [s * 0.04, 0.434], [s * 0.003, 0.36], [0, 0.37]], 0.002, 0.001), f, 0, 0, 0.005), lighten(cc, 0.15)));
@@ -934,17 +943,17 @@ function buildTop(body, a, f, cc) {
     case 'ai_vdress': { const sk = AVATAR.color(AVATAR.SKIN, a.skin);   // 浅いVネックのワンピース + 同じ色の細いベルト
       put(onChest(shapeGeo([[-0.04, 0.435], [0.04, 0.435], [0, 0.36]], 0.002, 0), f, 0, 0, 0.003), sk, 0);
       [-1, 1].forEach((s) => put(onChest(shapeGeo([[s * 0.04, 0.437], [s * 0.05, 0.435], [s * 0.003, 0.35], [0, 0.36]], 0.002, 0.001), f, 0, 0, 0.005), shade(cc, 0.88)));
-      body.add(tm(new THREE.CylinderGeometry(0.114, 0.116, 0.016, 28), shade(cc, 0.8), 0, 0.16, 0, 0.0015)); break; }
+      belt(0.16, 0.016, shade(cc, 0.8)); break; }
     case 'ai_jacket2': put(onChest(shapeGeo([[-0.05, 0.43], [0.05, 0.43], [0.02, 0.24], [-0.02, 0.24]], 0.002, 0), f, 0, 0, 0.003), '#f6f2ea', 0);   // えりのないジャケット(パンツ用)
       [-1, 1].forEach((s) => put(onChest(shapeGeo([[s * 0.05, 0.432], [s * 0.06, 0.432], [s * 0.026, 0.235], [s * 0.016, 0.238]], 0.002, 0.001), f, 0, 0, 0.006), shade(cc, 0.78)));
       buttons(2, 0, '#e8d8a8', 0.2, 0.06); pocket(-0.07, 0.12, shade(cc, 0.92), true); pocket(0.07, 0.12, shade(cc, 0.92), true); break;
     case 'ai_vknit': put(onChest(shapeGeo([[-0.045, 0.43], [0.045, 0.43], [0, 0.33]], 0.002, 0), f, 0, 0, 0.003), '#f2e6da', 0); [-1, 1].forEach((s) => put(onChest(shapeGeo([[s * 0.045, 0.432], [s * 0.056, 0.43], [s * 0.004, 0.318], [0, 0.33]], 0.003, 0.001), f, 0, 0, 0.006), shade(cc, 0.85))); hem(shade(cc, 0.86)); break;   // Vネック(中に うすい色)
-    case 'ai_shirtdress': collarWings(lighten(cc, 0.1)); placket(shade(cc, 0.94), 0.41, 0.17); buttons(4, 0, lighten(cc, 0.5), 0.39, 0.06); body.add(tm(new THREE.CylinderGeometry(0.114, 0.116, 0.014, 28), shade(cc, 0.55), 0, 0.16, 0, 0.0015)); break;   // シャツワンピース
+    case 'ai_shirtdress': collarWings(lighten(cc, 0.1)); placket(shade(cc, 0.94), 0.41, 0.17); buttons(4, 0, lighten(cc, 0.5), 0.39, 0.06); belt(0.16, 0.014, shade(cc, 0.55)); break;   // シャツワンピース
     case 'ai_cardi': put(onChest(shapeGeo([[-0.05, 0.43], [0.05, 0.43], [0.05, 0.03], [-0.05, 0.03]], 0.002, 0), f, 0, 0, 0.002), '#f6f2ea', 0); put(onChest(shapeGeo([[-0.04, 0.43], [0.04, 0.43], [0.04, 0.4], [-0.04, 0.4]], 0.002, 0), f, 0, 0, 0.003), '#f6f2ea', 0); [-1, 1].forEach((s) => put(onChest(shapeGeo([[s * 0.05, 0.43], [s * 0.058, 0.43], [s * 0.058, 0.03], [s * 0.05, 0.03]], 0.002, 0), f, 0, 0, 0.004), shade(cc, 0.82), 0)); hem(shade(cc, 0.86)); break;   // 前を開けたカーディガン(中は白いトップス)
     case 'cardigan': put(onChest(shapeGeo([[-0.045, 0.43], [0.045, 0.43], [0.045, 0.03], [-0.045, 0.03]], 0.002, 0), f, 0, 0, 0.002), '#f6efe4', 0); neckRib('#f6efe4', 0.042); buttons(4, 0.05, '#c8b89a', 0.34, 0.075); hem(shade(cc, 0.86)); break;
-    case 'happi': crossCollar(W); body.add(tm(new THREE.CylinderGeometry(0.143, 0.146, 0.05, 28), '#2a2018', 0, 0.06, 0, 0.002));
+    case 'happi': crossCollar(W); belt(0.06, 0.05, '#2a2018');
       put(onChest(new THREE.CircleGeometry(0.03, 20), f, 0.07, 0.24, 0.006), W, 0.002); break;
-    case 'samue': crossCollar(shade(cc, 0.72), 0.026); body.add(tm(new THREE.CylinderGeometry(0.145, 0.146, 0.02, 28), shade(cc, 0.7), 0, 0.12, 0, 0.002)); break;
+    case 'samue': crossCollar(shade(cc, 0.72), 0.026); belt(0.12, 0.02, shade(cc, 0.7)); break;
     case 'hakui': crossCollar('#e8e4da', 0.03); { const st = tm(new THREE.CylinderGeometry(0.05, 0.054, 0.035, 18, 1, true), '#f4f2ec', 0, 0.44, 0, 0.002); body.add(st); } buttons(3, 0.06, '#d8d4c8', 0.3, 0.07); break;
     case 'kimono': case 'yukata': {   // 着物・浴衣: えり + 帯(+ 帯じめ)。着物は赤いたすき、浴衣は白い花のがら
       const kim = a.top === 'kimono';
@@ -963,6 +972,13 @@ function buildTop(body, a, f, cc) {
   return TOP_DEF[a.top] && TOP_DEF[a.top].skirt ? 'skirt' : '';
 }
 
+/* とがった面を なめらかに(同じ場所の頂点を 1つに まとめる) */
+function weld(g) {
+  const p = g.attributes.position, m = new Map(), P = [], I = [];
+  for (let i = 0; i < p.count; i++) { const k = Math.round(p.getX(i) * 5e3) + ',' + Math.round(p.getY(i) * 5e3) + ',' + Math.round(p.getZ(i) * 5e3); let q = m.get(k); if (q == null) { q = P.length / 3; m.set(k, q); P.push(p.getX(i), p.getY(i), p.getZ(i)); } I.push(q); }
+  const J = []; const at = (k) => (g.index ? I[g.index.getX(k)] : I[k]), n = g.index ? g.index.count : p.count; for (let k = 0; k < n; k += 3) { const a = at(k), b = at(k + 1), c = at(k + 2); if (a !== b && b !== c && a !== c) J.push(a, b, c); }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(J); o.computeVertexNormals(); return o;
+}
 /* 腕や足の形: [太さ, 高さ] を上から並べて 丸く つなぐ */
 function limbLine(m, th, yTop) {   // 上の丸み(体や上腕に うまる所)を のぞいて ふち線を付ける
   const o = outlineOf(m.geometry, th * 0.72, '#' + m.material.color.getHexString()), g = o.geometry, p = g.attributes.position, idx = g.index, k = []; for (let i = 0; i < idx.count; i += 3) if (Math.max(p.getY(idx.getX(i)), p.getY(idx.getX(i + 1)), p.getY(idx.getX(i + 2))) < yTop) k.push(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)); g.setIndex(k); m.add(o); return m;
@@ -1051,6 +1067,7 @@ function buildAvatar(raw, opt = {}) {
   const torsoMat = def.tex ? toon(cc, { map: fabricTex(def.tex) }) : toon(cc);
   const torso = new THREE.Mesh(torsoGeo(f), torsoMat); torso.add(outlineOf(torso.geometry, LN)); body.add(torso);
   const lower = buildTop(body, a, f, cc);
+  const slv = def.tex === 'rib' ? (m) => { if (m.material === toon(cc)) m.material = torsoMat; return m; } : (m) => m;   // ニットは そでも 編み目
   if (a.backText && a.owner && ['happi', 'samue', 'jinbei'].includes(a.top)) {   // 大将の 法被の背中の大きな文字(11-22 ノブさん 大将だけの目印)。縦書き。背中の丸みに そわせる
     const tx = canvasTex(256, 384, (g) => {   // (この人だけの絵 → own 印。作り直すとき 捨てる)
       g.fillStyle = a.backTextColor || '#f6f2e8'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -1063,7 +1080,7 @@ function buildAvatar(raw, opt = {}) {
     bk.position.y = 0.25; body.add(bk);
   }
   // 首・肩
-  body.add(tm(new THREE.CylinderGeometry(0.036, 0.046, 0.09, 14), skinC, 0, 0.44, -0.006, 0));
+  body.add(tm(new THREE.CylinderGeometry(0.036, 0.039, 0.09, 16), skinC, 0, 0.44, -0.008, 0));
   // 腕(袖の形は服で変わる)。 肩から 前へ出して カウンターに置く形。肩・ひじの つなぎ目が見えないように、太さの つながった1本の形にする(12-29)
   const arms = [], fores = [], hands = [];
   [-1, 1].forEach((s) => {
@@ -1075,9 +1092,9 @@ function buildAvatar(raw, opt = {}) {
       upper.add(tm(limbGeo([[0.0, rS * 0.9], [rS * 0.62, rS * 0.66], [rS * 0.96, 0.002], [puff ? 0.062 : 0.052, -0.045], [puff ? 0.056 : 0.053, -0.085], [puff ? 0.036 : 0.05, -0.102], [0, -0.1]]), cc, 0, 0, 0, LN));
       upper.add(tm(limbGeo([[0, -0.05], [rE + 0.003, -0.07], [rE, -0.135], [rE * 0.7, -0.16], [0, -0.165]]), skinC, 0, 0, 0, LN));
       upper.add(tm(new THREE.CylinderGeometry(puff ? 0.04 : 0.0535, puff ? 0.042 : 0.052, 0.013, 16), shade(cc, 0.86), 0, -0.098, 0, 0));
-    } else upper.add(limbLine(tm(limbGeo([[0, rS * 0.9], [rS * 0.62, rS * 0.66], [rS * 0.96, 0.002], [(rS + rE) * 0.53, -0.062], [rE, -0.135], [rE * 0.72, -0.135 - rE * 0.7], [0, -0.135 - rE]]), cc), LN, 0.02));
+    } else upper.add(limbLine(slv(tm(limbGeo([[0, rS * 0.9], [rS * 0.62, rS * 0.66], [rS * 0.96, 0.002], [(rS + rE) * 0.53, -0.062], [rE, -0.135], [rE * 0.72, -0.135 - rE * 0.7], [0, -0.135 - rE]]), cc)), LN, 0.02));
     const fore = new THREE.Group(); fore.position.y = -0.135; fore.rotation.x = -0.55; upper.add(fore);
-    fore.add(limbLine(tm(limbGeo([[0, rE], [rE * 0.72, rE * 0.7], [rE, 0], [(rE + rW) * 0.5, -0.06], [rW, short ? -0.125 : -0.108], [rW * 0.8, short ? -0.135 : -0.116], [0, short ? -0.137 : -0.114]]), short ? skinC : cc), LN, -0.012));
+    fore.add(limbLine(slv(tm(limbGeo([[0, rE], [rE * 0.72, rE * 0.7], [rE, 0], [(rE + rW) * 0.5, -0.06], [rW, short ? -0.125 : -0.108], [rW * 0.8, short ? -0.135 : -0.116], [0, short ? -0.137 : -0.114]]), short ? skinC : cc)), LN, -0.012));
     if (!short) fore.add(tm(new THREE.CylinderGeometry(rW + 0.002, rW + 0.0025, wide ? 0.012 : 0.017, 16), shade(cc, 0.84), 0, wide ? -0.112 : -0.105, 0, 0));
     // 手(丸い手のひら + まとまった指 + 親指)
     const hand = new THREE.Group(); hand.position.set(0, -0.135, 0.005); fore.add(hand);
@@ -1117,7 +1134,7 @@ function buildAvatar(raw, opt = {}) {
     const skc = a.aiCol2 && skirt ? a.aiCol2 : typeof def.skirtC === 'function' ? def.skirtC(a, cc) : def.skirtC || (a.top === 'office' ? '#2c2c36' : cc);   // スカートの色
     [-1, 1].forEach((s) => {
       const x = (f ? 0.062 : 0.072) * s;
-      if (!skirt) { const kr = def.wide ? 0.06 : (f ? 0.046 : 0.052), th = tm(limbGeo([[0, 0.17], [0.05, 0.16], [def.wide ? 0.068 : (f ? 0.062 : 0.067), 0.09], [kr + 0.004, -0.09], [kr, -0.125], [kr * 0.7, -0.125 - kr * 0.72], [0, -0.125 - kr]]), def.shorts ? pantsC : legC, x, 0.036, 0.145, LN); th.rotation.x = -Math.PI / 2; legs.add(th); }
+      if (!skirt) { const kr = def.wide ? 0.06 : (f ? 0.046 : 0.052), th = tm(limbGeo([[0, 0.14], [0.03, 0.135], [0.044, 0.09], [def.wide ? 0.066 : (f ? 0.06 : 0.065), 0.035], [kr + 0.006, -0.07], [kr, -0.125], [kr * 0.7, -0.125 - kr * 0.72], [0, -0.125 - kr]]), def.shorts ? pantsC : legC, x, 0.036, 0.145, LN); th.rotation.x = -Math.PI / 2; legs.add(th); }
       if (def.shorts) legs.add(tm(new THREE.SphereGeometry(f ? 0.044 : 0.05, 12, 10), legC, x, 0.03, 0.275, 0));   // ひざ(スカートのときは 布が おおうので 作らない。玉が 布から つき出ていた 11-22)
       { const kr = def.wide ? 0.058 : (f ? 0.044 : 0.05), ar = def.wide ? 0.062 : skirt ? 0.03 : (f ? 0.036 : 0.042); legs.add(tm(limbGeo([[0, 0.17], [kr * 0.75, 0.155], [kr, 0.12], [kr * 0.96, 0.03], [(kr + ar) * 0.5, -0.07], [ar, -0.16], [ar * 0.9, -0.19], [0, -0.192]]), legC, x, -0.13, 0.283, LN)); }
       const lr = def.wide ? 0.058 : 0.034;
@@ -1135,15 +1152,14 @@ function buildAvatar(raw, opt = {}) {
       const mat = () => toon(skc, skMap);
       /* 11-22 作り直し(ノブさん「スカートのところに服が出てたり 透けてる」): 前は 腰の輪が 胴と同じ太さで 服が横から つき出ていた・ひざの上が 大きな玉で すき間から ももが見えた。
          いまは ① 腰の輪を 胴より太く(服が出ない)② もも2本ぶんの 布(つつ)を 腰から ひざまで つなげる ③ ひざの前に 短い すそ */
-      { const W2 = 0.106, z0 = -0.02, z1 = 0.27, rr = 0.07, sh = new THREE.Shape();   // ひざの上の布: 角の丸い 1枚の板(上から見た形)を 少し厚くして ふちを丸める
+      { const W2 = 0.098, z0 = 0.0, z1 = 0.292, rr = 0.08, sh = new THREE.Shape();   // ひざの上の布: 角の丸い 1枚の板(上から見た形)を 少し厚くして ふちを丸める
         sh.moveTo(-W2 + rr, -z0); sh.lineTo(W2 - rr, -z0); sh.quadraticCurveTo(W2, -z0, W2, -z0 - rr); sh.lineTo(W2, -z1 + rr); sh.quadraticCurveTo(W2, -z1, W2 - rr, -z1);
         sh.lineTo(-W2 + rr, -z1); sh.quadraticCurveTo(-W2, -z1, -W2, -z1 + rr); sh.lineTo(-W2, -z0 - rr); sh.quadraticCurveTo(-W2, -z0, -W2 + rr, -z0);
-        const lg = new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.042, bevelSize: 0.042, bevelSegments: 6, curveSegments: 10 }); lg.rotateX(-Math.PI / 2);
+        let lg = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.046, bevelSize: 0.046, bevelSegments: 5, curveSegments: 8 }); lg.rotateX(-Math.PI / 2);
+        { const q = lg.attributes.position; for (let i = 0; i < q.count; i++) { const zz = q.getZ(i), k = Math.max(0, Math.min(1, (zz - 0.1) / 0.24)); q.setY(i, q.getY(i) - 0.012 * k * k - (q.getY(i) < 0.0 && zz > 0.22 ? 0.034 * k : 0)); q.setX(i, q.getX(i) * (1 - 0.04 * k)); } }   // ひざへ向かって 少し下がり、前のすそは 少し たれる
+        if (!def.skirtTex) lg = weld(lg);
         const lap = new THREE.Mesh(lg, mat()); lap.position.set(0, 0.012, 0); lap.add(outlineOf(lg, LN)); body.add(lap); }
-      const hip = tm(new THREE.CylinderGeometry(0.139, 0.152, 0.1, 32), skc, 0, 0.026, 0, LN); hip.scale.z = 0.78; body.add(hip);   // 腰(胴の いちばん太い所 0.14 より 太く)
-      const dh = def.long ? 0.1 : 0.05;
-      const hemG = new THREE.CylinderGeometry(0.148, 0.158, dh, 28, 1, false, -Math.PI / 2, Math.PI);
-      const hemM = new THREE.Mesh(hemG, toon(skc, Object.assign({ side: THREE.DoubleSide }, skMap))); hemM.position.set(0, 0.0 - dh / 2, 0.195); hemM.scale.z = 1.0;   // すそは ひざより 前に(脚が すそを つきぬけないように) hemM.add(outlineOf(hemG, LN)); body.add(hemM);
+      const hip = tm(new THREE.LatheGeometry([[0, -0.03], [0.12, -0.028], [0.142, -0.012], [0.149, 0.012], [0.1475, 0.04], [0.139, 0.075], [0.13, 0.082]].map((q) => new THREE.Vector2(q[0], q[1])), 32), skc, 0, 0, 0, LN); hip.scale.z = 0.74; body.add(hip);   // 腰(胴の いちばん太い所 0.14 より 太く)
     }
   }
 
@@ -1168,7 +1184,7 @@ function buildAvatar(raw, opt = {}) {
   buildCostume(skull, body, a, R, f, cos, skinC, D);
   tuckHair(skull, hairObjs);
   root.scale.setScalar(a.size);
-  root.userData = { body, head, arms, fores, hands, legs, cheerMug, torso, t: Math.random() * 10, cheer: 0, talk: 0, face, faceA: a, skin: skinC };
+  root.userData = { body, head, arms, fores, hands, legs, cheerMug, torso, t: Math.random() * 10, cheer: 0, talk: 0, blinkOn: 1, face, faceA: a, skin: skinC };
   if (!window.__nobake) bakeAvatar(root, [body, head, arms[0], arms[1], fores[0], fores[1], legs], new Set([cheerMug]));
   return root;
 }
@@ -1350,7 +1366,7 @@ function buildAcc(head, body, a, R, f) {
       const brim = new THREE.CylinderGeometry(HR * 0.9, HR * 0.9, 0.012, 28, 1, false, -Math.PI * 0.45, Math.PI * 0.9), bp = brim.attributes.position;
       for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), z = bp.getZ(i); bp.setZ(i, z * 0.82); bp.setY(i, bp.getY(i) - Math.pow(x / HR, 2) * 0.05 * HR); }   // 左右が少し下がる、ゆるいカーブ
       brim.computeVertexNormals();
-      const bm = tm(brim, shade(cc, 0.85), 0, HR * 0.13, HR * 0.72, 0.003); bm.rotation.x = 0.24; g.add(bm);
+      const bm = tm(brim, shade(cc, 0.85), 0, HR * 0.1, HR * 0.8, 0.003); bm.rotation.x = 0.36; g.add(bm);
       break; }
     case 'beanie': {   // ニット帽: 頭を深くおおう 編み目の帽子 + 折り返しのふち + ぼんぼり
       const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.07), bc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), g = new THREE.Group(); g.position.set(0, R * 0.06, -R * 0.03); g.rotation.x = -0.12; head.add(g); regHat(head, g, { kind: 'dome', r: HR * 1.12, sy: 1.06, th: 1.62 });
@@ -1675,6 +1691,10 @@ function animateAvatar(av, dt) {
   u.head.rotation.set(hx, hy, Math.sin(u.t * 0.5) * 0.03 * (1 - ld));
   /* 向いている間は笑顔(目は にこにこ、口は にかっ)。終わったら もとの顔 */
   const smile = u.lookT > 0.3;
+  if (u.face && u.blinkOn && !smile && !u.smiling && !/smile/.test(u.faceA.eyes)) {
+    u.bk = (u.bk == null ? 1 + Math.random() * 4 : u.bk) - dt; const shut = u.bk < 0.13 && u.bk > 0; if (u.bk <= 0) u.bk = Math.random() < 0.18 ? 0.34 : 2.4 + Math.random() * 3.6;
+    if (shut !== !!u.shut) { u.shut = shut; u.face.material.map = shut ? faceTexture(Object.assign({}, u.faceA, { blink: 1 })) : faceTexture(u.faceA); }
+  }
   if (u.face && smile !== !!u.smiling) {
     u.smiling = smile;
     u.face.material.map = smile ? faceTexture(Object.assign({}, u.faceA, { eyes: 'smile', mouth: u.faceA.mouth === 'grin' ? 'smile' : 'grin' })) : faceTexture(u.faceA);
