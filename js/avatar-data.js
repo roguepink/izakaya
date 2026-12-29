@@ -108,7 +108,7 @@ var AVATAR = {
     { id: 'c_obaa', name: 'おばあちゃん', sex: 'c', tts: 'Sulafat', pitch: 1.0, rate: 0.9, style: '70代の女性。ゆっくり、やさしく、少し年配らしい話し方。居酒屋で若い人と話している。', cs: 'f' },
   ],
   OWNER_VOICES: [
-    { id: 'nobu', name: 'ノブの声(録音)', sex: 'm', rec: true, fallback: 'o_alnilam', pitch: 0.85, rate: 1.0 },
+    { id: 'nobu', name: 'ノブの声', sex: 'm', rec: true, fallback: 'o_alnilam', pitch: 0.85, rate: 1.0 },
     { id: 'o_fenrir', name: '威勢がいい', sex: 'm', tts: 'Fenrir', pitch: 0.9, rate: 1.08, style: '40代の男性。下町の居酒屋の大将。威勢がよく、元気で、あたたかい。小さな居酒屋で お客さんに声をかける。自然な日本語の話し言葉。' },
     { id: 'o_algenib', name: 'しゃがれ声の職人', sex: 'm', tts: 'Algenib', pitch: 0.75, rate: 0.98, style: '50代の男性。職人肌の板前。しゃがれた低い声で、ぶっきらぼうだけど人情がある。小さな居酒屋で お客さんに声をかける。自然な日本語の話し言葉。' },
     { id: 'o_alnilam', name: 'どっしり', sex: 'm', tts: 'Alnilam', pitch: 0.8, rate: 1.0, style: '40代の男性。居酒屋の大将。どっしり落ち着いて、やさしい。小さな居酒屋で お客さんに声をかける。自然な日本語の話し言葉。' },
