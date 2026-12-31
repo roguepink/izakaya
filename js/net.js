@@ -3,7 +3,7 @@
    つなぐ係 —— みんなのスマホで、同じお店の様子(席・会話・料理・曲)を分け合う。
    2つのやり方があり、使う側(app.js)からは同じように見える:
      ・おためしモード(LocalNet): 同じスマホ/パソコンの中だけ。タブを2つ開くと2人になる
-     ・本番(FireNet): Google の Firebase(Realtime Database)を、部品なしで直接つなぐ
+     ・本番(CloudNet): お店の「つなぐ係」(Cloudflare・無料の枠)と 部品なしで直接つなぐ。つなぐ係の中身は 非公開の izakaya-naibu/server
    お店のデータの形(1つのお店 = 1つの木):
      meta / state(営業・曲) / queue(リクエスト) / members(入っている人) / seats(席)
      chat(会話) / orders(注文) / tables(席に出ている料理) / events(乾杯などの合図) / reservations(予約)
@@ -17,7 +17,7 @@ var Net = (function () {
     for (var i = 0; i < p.length; i++) { if (cur == null || typeof cur !== 'object') return null; cur = cur[p[i]]; }
     return cur == null ? null : cur;
   }
-  function prune(obj) {   // 中身が空になった枝を消す(Firebase と同じふるまい)
+  function prune(obj) {   // 中身が空になった枝を消す
     if (!obj || typeof obj !== 'object') return obj;
     Object.keys(obj).forEach(function (k) {
       var v = prune(obj[k]);
@@ -38,7 +38,7 @@ var Net = (function () {
   }
   var PUSH_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
   var lastPush = 0, lastRand = [];
-  function pushId(now) {   // 時間の順に並ぶ名前(Firebase の push と同じ考え方)
+  function pushId(now) {   // 時間の順に並ぶ名前
     var dup = now === lastPush; lastPush = now;
     var s = '', t = now, i;
     for (i = 7; i >= 0; i--) { s = PUSH_CHARS.charAt(t % 64) + s; t = Math.floor(t / 64); }
@@ -114,101 +114,98 @@ var Net = (function () {
   LocalNet.prototype.leaveBeacon = function (path) { this.set(path, null); };
   LocalNet.prototype.patchBeacon = function (path, obj) { this.update(path, obj); };
 
-  /* ---------- 本番: Firebase Realtime Database(部品なし・REST と EventSource) ---------- */
-  function FireNet(dbURL, room) {
-    Base.call(this);
-    this.mode = 'firebase';
-    this.base = dbURL.replace(/\/+$/, '') + '/rooms/' + room;
-    this.retry = 1000;
-    this._listen();
-    this._syncClock();
+  /* ---------- 本番: つなぐ係(Cloudflare)と WebSocket で話す(部品なし 2026-12-31) ----------
+     守り(だれが何を書けるか・だれに会話を見せるか)は 全部 つなぐ係の側にある */
+  function deviceKey() {   // この端末だけが知っている鍵(本人のしるし)。大将用とお客さん用で同じもの
+    var k = ''; try { k = localStorage.getItem('iz-key') || ''; } catch (e) {}
+    if (!/^[0-9a-f]{48}$/.test(k)) {
+      k = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(24)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      try { localStorage.setItem('iz-key', k); } catch (e) {}
+    }
+    return k;
   }
-  FireNet.prototype = Object.create(Base.prototype);
-  FireNet.prototype._url = function (path) { return this.base + (path ? '/' + parts(path).join('/') : '') + '.json'; };
-  FireNet.prototype._listen = function () {
+  function CloudNet(server, room, uid) {
+    Base.call(this);
+    this.mode = 'cloud'; this.server = server.replace(/\/+$/, ''); this.room = room; this.uid = uid; this.key = deviceKey();
+    this.role = ''; this.ownerSet = true; this.joined = false; this.seq = 0; this.wait = {}; this.line = []; this.up = false; this.retry = 500; this.onLink = null;
     var self = this;
-    try { if (this.es) this.es.close(); } catch (e) {}
-    var es = this.es = new EventSource(this._url(''));
-    this.heard = Date.now();
-    es.addEventListener('keep-alive', function () { self.heard = Date.now(); });   // Firebase は 30秒ごとに 合図を送ってくる
-    if (!this.watch) {   // 合図が 75秒 来ない・画面に戻ってきたとき 45秒 来ていない → つなぎ直す(つながったままに見えて 止まることがある 2026-12-29)
-      this.watch = setInterval(function () { if (Date.now() - self.heard > 75000 && document.visibilityState !== 'hidden') self._listen(); }, 5000);
-      document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'hidden' && Date.now() - self.heard > 45000) self._listen(); });
-    }
-    function apply(ev, merge) {
-      self.heard = Date.now();
-      var msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
-      if (!msg) return;
-      if (merge) {
-        Object.keys(msg.data || {}).forEach(function (k) {
-          self.tree = setAt(self.tree, (msg.path === '/' ? '' : msg.path) + '/' + k, msg.data[k]);
-        });
-      } else {
-        self.tree = setAt(self.tree, msg.path, msg.data);
-        if (!self.tree || typeof self.tree !== 'object') self.tree = {};
-      }
-      self.retry = 1000;
-      var first = !self.ready; self.ready = true;
-      self._emit(first ? ['*'] : [parts(msg.path)[0] || '*']);
-    }
-    es.addEventListener('put', function (ev) { apply(ev, false); });
-    es.addEventListener('patch', function (ev) { apply(ev, true); });
-    es.onerror = function () {
-      if (es.readyState === 2 && self.es === es) {   // 切れたら、少し待って つなぎなおす
-        setTimeout(function () { self._listen(); }, self.retry);
-        self.retry = Math.min(self.retry * 2, 20000);
-      }
+    this._open();
+    setInterval(function () { self._beat(); }, 5000);
+    var back = function () { if (document.visibilityState !== 'hidden') self._wake(); };
+    document.addEventListener('visibilitychange', back); window.addEventListener('pageshow', back); window.addEventListener('online', back);
+  }
+  CloudNet.prototype = Object.create(Base.prototype);
+  CloudNet.prototype._open = function () {
+    var self = this, ws; clearTimeout(this.timer);
+    try { ws = this.ws = new WebSocket(this.server.replace(/^http/, 'ws') + '/ws/' + this.room); } catch (e) { this._down(null); return; }
+    this.heard = Date.now(); this.opened = Date.now();
+    ws.onopen = function () {
+      if (self.ws !== ws) return;
+      self.heard = Date.now(); var t0 = Date.now();
+      self._send({ op: 'hello', uid: self.uid, key: self.key, joined: self.joined }, true).then(function (r) {
+        self.offset = r.now - (t0 + Date.now()) / 2; self.role = r.role || ''; self.ownerSet = !!r.ownerSet;
+        if (self.joined && !r.joined) self.joined = false;
+        self.up = true; self.retry = 500; if (self.onLink) self.onLink(true);
+        var L = self.line; self.line = []; L.forEach(function (x) { self._go(x); });
+      }, function () { try { ws.close(); } catch (e) {} });
     };
+    ws.onmessage = function (ev) {
+      if (self.ws !== ws) return;
+      self.heard = Date.now(); if (ev.data === 'pong') return;
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.id && self.wait[m.id]) { var w = self.wait[m.id]; delete self.wait[m.id]; clearTimeout(w.t); if (m.err) { if (w.path) console.warn('書けませんでした', m.err, m.at || w.path); w.no(new Error(m.err)); } else w.yes(m); return; }
+      if (m.e === 'all') { self.tree = m.d || {}; self.ready = true; self._emit(['*']); }
+      else if (m.e === 'set') { var ch = {}; (m.d || []).forEach(function (x) { self.tree = setAt(self.tree, x[0], x[1]); ch[parts(x[0])[0] || '*'] = 1; }); self._emit(Object.keys(ch)); }
+    };
+    ws.onclose = function () { if (self.ws === ws) self._down(ws); };
   };
-  FireNet.prototype._req = function (method, path, body) {
-    return fetch(this._url(path), {
-      method: method, body: body === undefined ? undefined : JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json' }
-    }).then(function (r) { if (!r.ok) throw new Error('net ' + r.status); return r.json(); });
+  CloudNet.prototype._down = function (ws) {   // 切れた → 少し待って つなぎなおす。返事待ちの書きこみは もう一度 送る
+    var self = this; this.ws = null; if (this.up && this.onLink) this.onLink(false); this.up = false;
+    Object.keys(this.wait).forEach(function (id) { var w = self.wait[id]; delete self.wait[id]; clearTimeout(w.t); if (w.msg) self.line.push(w); else w.no(new Error('down')); });
+    clearTimeout(this.timer); this.timer = setTimeout(function () { self._open(); }, this.retry + Math.random() * 300); this.retry = Math.min(this.retry * 2, 15000);
   };
-  FireNet.prototype._syncClock = function () {   // サーバーの時計とのずれを測る(曲を全員でそろえるため)
-    var self = this, t0 = Date.now();
-    this._req('PUT', 'clock/' + Math.random().toString(36).slice(2, 10), { '.sv': 'timestamp' }).then(function (v) {
-      var t1 = Date.now();
-      if (typeof v === 'number') self.offset = v - (t0 + t1) / 2;
-    }).catch(function () {});
-    // 測るのに使った書きこみは すぐ消す
-    setTimeout(function () { self._req('DELETE', 'clock').catch(function () {}); }, 3000);
+  CloudNet.prototype._beat = function () {
+    var n = Date.now(), self = this;
+    this.line = this.line.filter(function (x) { if (n - x.at > 15000) { x.no(new Error('down')); return false; } return true; });
+    if (!this.ws || document.visibilityState === 'hidden') return;
+    if (n - this.heard > 32000 || (!this.up && n - this.opened > 12000)) { var w = this.ws; this._down(w); try { w.close(); } catch (e) {} return; }
+    if (this.up && n - this.heard > 14000) { try { this.ws.send('ping'); } catch (e) {} }
   };
-  FireNet.prototype.set = function (path, value) { return this._req('PUT', path, value); };
-  FireNet.prototype.update = function (path, obj) { return this._req('PATCH', path, obj); };
-  FireNet.prototype.push = function (path, value) {
-    var k = this.newKey(); return this._req('PUT', path + '/' + k, value).then(function () { return k; });
+  CloudNet.prototype._wake = function () {   // 画面にもどった: 本当につながっているか すぐ確かめる
+    var self = this, ws = this.ws; this.retry = 500;
+    if (!ws) { this._open(); return; }
+    if (!this.up) return;
+    var h = this.heard; try { ws.send('ping'); } catch (e) {}
+    setTimeout(function () { if (self.ws === ws && self.heard === h) { self._down(ws); try { ws.close(); } catch (e) {} } }, 3500);
   };
-  FireNet.prototype.remove = function (path) { return this._req('DELETE', path); };
-  /* 空いているときだけ書く(席の取りあい。11-24 点検: 電波が遅いと あとから書いた人が勝ち、知らせが食いちがっていた)。
-     Firebase の「読んだときの印(ETag)と同じなら書く」を使う。印が読めないときは ふつうに書く */
-  FireNet.prototype.claim = function (path, value, okFn) {
-    var self = this, u = this._url(path);
-    var plain = function () { return self.set(path, value).then(function () { return true; }); };
-    return fetch(u, { headers: { 'X-Firebase-ETag': 'true' } }).then(function (r) {
-      if (!r.ok) throw new Error('net ' + r.status);
-      var tag = r.headers.get('ETag');
-      return r.json().then(function (cur) {
-        if (cur != null && cur !== value && !(okFn && okFn(cur))) return false;
-        if (!tag) return plain();
-        return fetch(u, { method: 'PUT', body: JSON.stringify(value), headers: { 'Content-Type': 'application/json', 'if-match': tag } }).then(function (r2) {
-          if (r2.status === 412) return false;
-          if (!r2.ok) throw new Error('net ' + r2.status);
-          return true;
-        });
-      });
-    }, plain);
+  CloudNet.prototype._send = function (msg, now) {
+    var self = this;
+    return new Promise(function (yes, no) {
+      var x = { msg: now ? null : msg, yes: yes, no: no, at: Date.now(), path: msg.path };
+      if (now) { x.raw = msg; self._go(x); } else if (self.up) self._go(x); else self.line.push(x);
+    });
   };
-  /* 画面を閉じるときの書きこみ。DELETE・PATCH の fetch は 送る前の確認(preflight)が要るので、閉じる途中だと 送られないことがあった(11-23)。
-     sendBeacon(POST・text/plain = 確認がいらない)に Firebase の「x-http-method-override」を付けて送る。使えないときは 前の送り方 */
-  FireNet.prototype._beacon = function (path, method, obj) {
-    var u = this._url(path); u += (u.indexOf('?') < 0 ? '?' : '&') + 'x-http-method-override=' + method;
-    try { if (navigator.sendBeacon && navigator.sendBeacon(u, new Blob([obj == null ? '' : JSON.stringify(obj)], { type: 'text/plain' }))) return; } catch (e) {}
-    try { fetch(this._url(path), { method: method, body: obj == null ? undefined : JSON.stringify(obj), keepalive: true }); } catch (e) {}
+  CloudNet.prototype._go = function (x) {
+    var id = ++this.seq, self = this, m = Object.assign({ id: id }, x.msg || x.raw);
+    this.wait[id] = x; x.t = setTimeout(function () { if (self.wait[id]) { delete self.wait[id]; x.no(new Error('slow')); } }, 15000);
+    try { this.ws.send(JSON.stringify(m)); } catch (e) { clearTimeout(x.t); delete this.wait[id]; if (x.msg) this.line.push(x); else x.no(e); }
   };
-  FireNet.prototype.leaveBeacon = function (path) { this._beacon(path, 'DELETE'); };
-  FireNet.prototype.patchBeacon = function (path, obj) { this._beacon(path, 'PATCH', obj); };
+  CloudNet.prototype.set = function (path, value) { return this._send({ op: 'put', path: path, data: value }); };
+  CloudNet.prototype.update = function (path, obj) { return this._send({ op: 'patch', path: path, data: obj }); };
+  CloudNet.prototype.push = function (path, value) { var k = this.newKey(); return this.set(path + '/' + k, value).then(function () { return k; }); };
+  CloudNet.prototype.remove = function (path) { return this.set(path, null); };
+  CloudNet.prototype.claim = function (path, value) { return this._send({ op: 'claim', path: path, data: value }).then(function (r) { return !!r.ok; }, function (e) { if (e.message === 'taken') return false; throw e; }); };
+  CloudNet.prototype.join = function () { var self = this; return this._send({ op: 'join' }).then(function () { self.joined = true; }); };   // 店に入る: ここから 会話が届く
+  CloudNet.prototype.part = function () { this.joined = false; this._send({ op: 'part' }).catch(function () {}); };
+  CloudNet.prototype.owner = function (pass) { var self = this; return this._send({ op: 'owner', pass: pass }).then(function (r) { self.role = r.role; self.ownerSet = true; return r; }); };
+  /* 画面を閉じるときの 最後の一言(閉じる途中でも送れる sendBeacon で) */
+  CloudNet.prototype._bye = function (op) {
+    var body = JSON.stringify({ uid: this.uid, key: this.key, ops: [op] }), u = this.server + '/bye/' + this.room;
+    try { if (navigator.sendBeacon && navigator.sendBeacon(u, new Blob([body], { type: 'text/plain' }))) return; } catch (e) {}
+    try { fetch(u, { method: 'POST', body: body, keepalive: true, mode: 'no-cors' }); } catch (e) {}
+  };
+  CloudNet.prototype.leaveBeacon = function (path) { this._bye({ op: 'put', path: path, data: null }); };
+  CloudNet.prototype.patchBeacon = function (path, obj) { this._bye({ op: 'patch', path: path, data: obj }); };
 
   /* ---------- 合言葉 → 指紋 ---------- */
   function sha256(text) {
@@ -218,9 +215,8 @@ var Net = (function () {
     });
   }
 
-  function connect(room) {
-    var url = (SHOP.FIREBASE && SHOP.FIREBASE.databaseURL) || '';
-    if (url && !/[#&](local|demo)\b/.test(location.hash)) return new FireNet(url, room);   // 見本(#demo)は 本物に書かない(11-24 点検)
+  function connect(room, uid) {
+    if (SHOP.SERVER && !/[#&](local|demo)\b/.test(location.hash)) return new CloudNet(SHOP.SERVER, (/[#&]heya=(test\d{1,3})\b/.exec(location.hash) || [])[1] || room, uid);   // 見本(#demo)は 本物に書かない。#heya=test1 は 試しの部屋
     return new LocalNet(room);
   }
 

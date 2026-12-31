@@ -11,7 +11,7 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;   // 曲・つなぎ先(Firebase)は さわらない
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;   // 曲・つなぎ先は さわらない
   if (new URL(req.url).pathname.indexOf('/music/') >= 0) return;                      // お店の曲(大きい・とびとびに読む)も さわらない
   const keep = !new URL(req.url).search;   // ?t=… の付いた お知らせなどは 覚えない(開くたびに 1件ずつ たまっていた 11-24)。大将のページは 開いたときに覚える
   /* 電波が弱いとき: 4秒で あきらめて 覚えた版を出す(前は 真っ白のまま 待っていた 2026-12-29)。ページ以外(JS・絵)が取れないときに 入口の HTML を返さない */

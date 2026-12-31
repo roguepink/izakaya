@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <!-- 守り: 自分のファイルのほかの命令・通信は 動かさない(直書きの命令も動かないので、足すときは js/ のファイルにする。2026-12-29) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://www.youtube.com https://*.firebasedatabase.app; frame-src 'self' https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://www.youtube.com https://izakaya-nobu.roguepinkstudios.workers.dev wss://izakaya-nobu.roguepinkstudios.workers.dev; frame-src 'self' https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#140c08">
 <base href="../">
@@ -177,6 +177,7 @@
     <button id="pbClose" class="gray" type="button">閉じる</button>
   </div>
 </div>
+<div id="linkBar" class="link-bar hidden">📶 つなぎなおしています…</div>
 <div id="toast" class="toast hidden"></div>
 <div id="leaveAsk" class="leave-ask hidden" role="dialog" aria-modal="true" aria-labelledby="laTtl"><div class="la-box"><div class="la-ttl" id="laTtl">お店を出ますか?</div><div class="la-sub" id="laSub"></div><div class="la-btns"><button id="laStay" type="button">お店にもどる</button><button id="laGo" type="button">出る</button></div></div></div>
 <div id="whoPick" class="hidden"></div>

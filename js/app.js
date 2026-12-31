@@ -8,7 +8,7 @@
   var OWNER_MODE = !!window.IZ_OWNER || /[#&]owner\b/.test(location.hash);
   /* 見本(ホームページの「覗いてみる」): アドレスの最後に #demo。このスマホの中だけで、作りもののお客さん4人と大将が動く。音は出さない */
   var DEMO = !OWNER_MODE && /[#&]demo\b/.test(location.hash);
-  var LOCAL = DEMO || !(SHOP.FIREBASE && SHOP.FIREBASE.databaseURL) || /[#&]local\b/.test(location.hash);   // 大将用のページ(owner.html)か、アドレスの最後に #owner
+  var LOCAL = DEMO || !SHOP.SERVER || /[#&]local\b/.test(location.hash);   // 大将用のページ(owner.html)か、アドレスの最後に #owner
   /* 席の数: 回ごとに変えられる(上限 SHOP.MAX_SEATS)。3Dのカウンターは読みこんだときの数で作るので、
      次の回の席の数がちがうときは、店に入る前に ページを読みなおして合わせる(checkSeats) */
   /* バトンタッチ(大将の交代)で 開きなおしたとき: 大将用は #take=<合図>&nm=<名前>、お客さん用は #sit=<席>&nm=<名前> */
@@ -166,8 +166,9 @@
   function connect(room) {
     if (net && roomName === room) return;
     roomName = room;
-    net = Net.connect(room);
+    net = Net.connect(room, ME.uid);
     net.on(onTree);
+    var lkT = 0; net.onLink = function (ok) { clearTimeout(lkT); if (ok) $('linkBar').classList.add('hidden'); else lkT = setTimeout(function () { $('linkBar').classList.remove('hidden'); }, 1800); };   // 切れたまま 2秒 → 「つなぎなおしています」(一瞬の切れは 見せない)
   }
   function roomFor(pass) {
     if (!SHOP.PASSCODE_HASH) return Promise.resolve('main');
@@ -772,11 +773,11 @@
     $('holdMin').textContent = SHOP.RESERVE_HOLD_MIN;
     $('nameInput').value = OWNER_MODE ? (ME.ownerName || SHOP.OWNER_NAME) : (ME.name || '');
     if (SHOP.PASSCODE_HASH) $('passRow').classList.remove('hidden');
-    if (OWNER_MODE) { $('ownerRow').classList.remove('hidden'); if (!SHOP.OWNER_HASH) $('ownerPass').placeholder = '(おためし中は 空のままで入れます)'; }
+    if (OWNER_MODE) { $('ownerRow').classList.remove('hidden'); if (LOCAL) $('ownerPass').placeholder = '(おためし中は 空のままで入れます)'; }
     $('passInput').value = lsGet('iz-pass', '');
     if (OWNER_MODE) document.body.classList.add('is-owner');
-    $('modeNote').textContent = LOCAL ? 'いまは「おためしモード」です。このスマホ(パソコン)の中だけで動きます。' : (OWNER_MODE && !SHOP.OWNER_HASH ? '大将の合言葉がまだ決まっていません(おためし中)' : '');
-    if (OWNER_MODE) $('modeNote').textContent += (OWNER_MODE ? ' その回のマスターは、ノブさんから聞いた合言葉で入れます。' : '');
+    $('modeNote').textContent = LOCAL ? 'いまは「おためしモード」です。このスマホ(パソコン)の中だけで動きます。' : '';
+    if (OWNER_MODE) $('modeNote').textContent += ' その回のマスターは、ノブさんから聞いた合言葉で入れます。';
     drawFace($('meFace'), myAvatar());
     // 合言葉がいらない店なら、すぐ店の様子を読みこむ(営業中かどうか・予約を見るため)
     if (DEMO) startDemo();
@@ -793,17 +794,39 @@
   function bossInfo() { var b = (tree.state || {}).boss; return b && b.uid === ME.uid ? b : BATON; }
   function fullOwner() { return OWNER_MODE && (ROLE !== 'baton' || !!(bossInfo() || {}).full); }
   function batonHome() { return OWNER_MODE && ROLE === 'baton' ? ((bossInfo() || {}).home || null) : null; }   // 交代した大将は、この人に返すことしかできない
+  /* 本番: 合言葉は「つなぐ係」が確かめる(画面には 指紋も置かない)。1回入れた端末は 覚えているので、次からは 空のままで入れる */
+  var ownerWhy = '';
+  function cloudOwner(pass) {
+    ownerWhy = '';
+    var nobu = function () { ROLE = 'nobu'; MASTER = null; BATON = null; lsSet('iz-nobu-ok', 1); return true; };
+    if (!pass) {
+      if (net.role === 'nobu') return Promise.resolve(nobu());
+      ownerWhy = net.ownerSet ? '大将の合言葉を入れてください' : 'はじめに 大将の合言葉を決めます。6文字以上で 入れてください'; return Promise.resolve(false);
+    }
+    if (!net.ownerSet) {
+      if (pass.length < 6) { ownerWhy = '合言葉は 6文字以上にしてください'; return Promise.resolve(false); }
+      if (!confirm('大将の合言葉を「' + pass + '」に決めますか?\n(次からは この合言葉で 大将になれます。忘れないように 控えてください)')) { ownerWhy = '合言葉を決めてください'; return Promise.resolve(false); }
+    }
+    return net.owner(pass).then(function (x) {
+      $('ownerPass').value = '';
+      if (x.role === 'master') { ROLE = 'master'; MASTER = { key: x.key, name: x.name || '', title: x.title || '' }; return true; }
+      return nobu();
+    }, function (e) {
+      ownerWhy = e.message === 'wait' ? '何回か ちがったので、15分ほど おいて もう一度 入れてください' : e.message === 'short' ? '合言葉は 6文字以上にしてください' : e.message === 'pass' ? '合言葉がちがいます' : '電波が弱いようです。もう一度 押してください'; return false;
+    });
+  }
   function checkOwner() {
     if (!OWNER_MODE) return Promise.resolve(true);
     if (TAKE) {   // バトンタッチ: 今の大将が「この人に」と決めて、本人が「やる」を押したことが 許可
       var bt = (tree.state || {}).baton;
-      if (bt && bt.token === TAKE && bt.ans === 'yes' && now() - (bt.at || 0) < 5 * MIN) { TAKE_OK = true; ROLE = lsGet('iz-nobu-ok', 0) ? 'nobu' : 'baton'; MASTER = null; BATON = ROLE === 'baton' ? { full: bt.ret ? true : !!bt.full, home: bt.ret ? null : (bt.from || null), homeName: bt.ret ? '' : (bt.fromName || '') } : null; return Promise.resolve(true); }
+      if (bt && bt.token === TAKE && bt.ans === 'yes' && now() - (bt.at || 0) < 5 * MIN) { TAKE_OK = true; ROLE = (LOCAL ? lsGet('iz-nobu-ok', 0) : net.role === 'nobu') ? 'nobu' : 'baton'; MASTER = null; BATON = ROLE === 'baton' ? { full: bt.ret ? true : !!bt.full, home: bt.ret ? null : (bt.from || null), homeName: bt.ret ? '' : (bt.fromName || '') } : null; return Promise.resolve(true); }
       TAKE = '';   // 古いリンク・ちがうリンク → ふつうの入り方
       try { history.replaceState(null, '', location.pathname + location.search + location.hash.replace(/[#&]take=[\w-]+/, '').replace(/&nm=[^&]*/, '')); } catch (e) {}
     }
     var boss = (tree.state || {}).boss;   // 交代した大将が 読みこみ直した: その人のまま戻す(ノブさんと同じ全部の操作に なっていた 11-24 点検)
     if (boss && boss.uid === ME.uid && !$('ownerPass').value.trim()) { ROLE = 'baton'; MASTER = null; BATON = { full: !!boss.full, home: boss.home || null, homeName: boss.homeName || '' }; return Promise.resolve(true); }
     var pass = $('ownerPass').value.trim();
+    if (!LOCAL) return cloudOwner(pass);
     var nearby = function () { var n = now(); return upcoming(n - 2 * 60 * MIN, 8).filter(function (x) { return x.start - 60 * MIN <= n && n <= (x.end || x.start + 60 * MIN) + 10 * MIN; }); };   // その回の開店1時間前から閉店まで
     var asNobu = function () { ROLE = 'nobu'; MASTER = null; if (SHOP.OWNER_HASH) lsSet('iz-nobu-ok', 1); return true; };   // 本物の合言葉で入ったときだけ この端末を覚える   // この端末はノブさん(バトンを返してもらったとき ノブさんとして戻る)
     if (!pass) return Promise.resolve(SHOP.OWNER_HASH ? false : asNobu());
@@ -833,14 +856,17 @@
       connect(room);
       var wait = 0;
       (function go() {   // つながるのを少し待つ(マスターの合言葉は 店のデータの予定と くらべるので)
-        if (!net.ready && wait++ < 40) { setTimeout(go, 150); return; }
+        if (!net.ready && wait++ < 60) { setTimeout(go, 150); return; }
+        if (!net.ready) { entering = false; msg('お店に つながりません。電波のいい所で もう一度 押してください'); return; }
         checkOwner().then(function (ok) {
           entering = false;
-          if (!ok) { msg(SHOP.OWNER_HASH && !$('ownerPass').value.trim() ? '合言葉を入れてください' : '合言葉がちがいます'); return; }
+          if (!ok) { msg(ownerWhy || '合言葉がちがいます'); if (OWNER_MODE) $('ownerPass').focus(); return; }
           var s = status(now());
           if (!LOCAL && !OWNER_MODE && s.phase === 'closed') { msg('いまは準備中です'); return; }
           if (!OWNER_MODE && kickedOut(ME.uid)) { toast('今日は もう入れません。また次の回に どうぞ', 3600); return; }
-          enter(name);
+          if (!net.join) { enter(name); return; }
+          entering = true;   // 会話が届いてから 入る(前の会話を 新しい言葉として しゃべらないように)
+          net.join().then(function () { entering = false; enter(name); }, function () { entering = false; msg('電波が弱いようです。もう一度 押してください'); });
         });
       })();
     }).catch(function () { entering = false; msg('お店の合言葉がちがいます'); });
@@ -888,6 +914,7 @@
       var r = myReservation();
       if (r >= 0 && !seatUid(r)) setTimeout(function () { sit(r); toast('ご予約の席にご案内しました'); }, 400);
     }
+    if (OWNER_MODE && !LOCAL && ROLE === 'nobu' && !TAKE_OK && status(now()).phase === 'closed') setTimeout(function () { if (inside && !sheetKind && status(now()).phase === 'closed') { openLen = 180; openSheet('openNow'); } }, 1200);
     setTimeout(function () { curKey = ''; syncMusic(); if (amLeader() && !(tree.state && tree.state.music)) advance(''); }, 800);
   }
   var leavingNow = false;
@@ -914,7 +941,7 @@
     var bL = (tree.state || {}).baton; if (OWNER_MODE && bL && bL.from === ME.uid && !bL.ans) net.update('state', { baton: null });   // 頼んだまま帰った → 取り消す(「やる」のあとは 新しい大将が片づける)
     if (whMode) setWhisper(null);   // 入りなおしても こそっとが続いていた 11-23
     if (kp) kpEnd(true); closeWho();   // 帰った直後に 入口に「🍻◯人」が残っていた(11-23)
-    inside = false; mySeat = -1; clearInterval(hbTimer);
+    inside = false; mySeat = -1; clearInterval(hbTimer); if (net.part) net.part();
     if (!$('maker').classList.contains('hidden') && $('maker').dataset.back === 'shop') { $('maker').dataset.back = 'entrance'; document.body.classList.remove('kigae-on'); }   // 着がえ中に店を出た: 着がえ画面はそのまま、閉じたら入口へ
     audio.pause(); hideYT(); curKey = '';
     closeSheet();
@@ -1554,8 +1581,9 @@
       '<div class="btn-row"><button id="btYes" class="red">🍶 やる!</button><button id="btNo">ことわる</button></div>' +
       '<p class="small-note">「やる」を押すと、大将の画面に切りかわります(今の名前とアバターに、大将の服を着せます)。1〜2秒 画面が切りかわります。</p>';
   }
-  function hashFlags() { return ['noinstall'].concat(/[#&]local\b/.test(location.hash) ? ['local'] : []).join('&'); }
+  function hashFlags() { return ['noinstall'].concat(/[#&]local\b/.test(location.hash) ? ['local'] : [], location.hash.match(/heya=test\d+/) || []).join('&'); }
   function batonTick() {   // applyTree のたびに
+    if (inside && !OWNER_MODE && !DEMO) { var bs = (tree.state || {}).boss, was = ''; try { was = sessionStorage.getItem('iz-was') || ''; } catch (e) {} if (was && bs && bs.home === was) { try { sessionStorage.removeItem('iz-was'); } catch (e) {} net.update('state/boss', { home: ME.uid }); } }   // 前の大将が お客さんとして入った(大将用と お客さん用で 名札がちがうので、返せなくなっていた 12-31)
     var b = (tree.state || {}).baton;
     if (!b || !inside || DEMO) { if (sheetKind === 'batonAsk' && !(b && b.to === ME.uid && !b.ans)) closeSheet(); return; }
     var age = now() - (b.at || 0);
@@ -1598,6 +1626,7 @@
     net.remove('tables'); net.remove('orders');   // 交代のたびに テーブルの料理・飲み物と 注文を リセット(2026-11-21 ノブさん)
     sys('🤝 大将が ' + honor(b.toName) + 'に交代しました' + (b.title && b.title !== '=plan' ? '(今日は「' + b.title + '」)' : ''));
     var myName = String(currentName() || '').replace(/^大将\s*/, '') || 'ノブ';
+    try { sessionStorage.setItem('iz-was', ME.uid); } catch (e) {}   // 返してもらう相手の名札を お客さんの名札に 直すため(batonTick)
     lsSet('iz-owner-avatar', ownerAvatar);   // お客さんの画面で 同じ顔を使えるように(このスマホの中だけ)
     net.remove('members/' + ME.uid);
     net.update('state/baton', { handed: 1 });   // 出終わった合図 → 新しい大将は これを待ってから入る(大将が2人にならない)
@@ -2477,6 +2506,10 @@
       if (!force) return;
       title = '🤝 大将を交代する';
       html = batonHTML(sheetArg);
+    } else if (sheetKind === 'openNow') {   // 大将が入ったとき まだ準備中なら、すぐ開けられるように(12-31)
+      title = '🏮 お店を開けますか?';
+      if (!force) return;
+      html = '<p>いまは準備中です。開けると、お客さんが入れるようになります。</p>' + hoursHTML(status(now()), true) + '<p class="small-note">時間は あとから のばせます(「大将の操作」→「営業時間を のばす」)。</p><div class="btn-row"><button id="openLater">あとで開ける</button></div>';
     } else if (sheetKind === 'batonAsk') {
       if (!force) return;
       var bq = (tree.state || {}).baton;
@@ -2522,6 +2555,7 @@
   function wireSheet() {
     var body = $('shBody');
     var q = function (sel) { return body.querySelector(sel); };
+    if (sheetKind === 'openNow') { wireHours(q); var on1 = q('#openLater'); if (on1) on1.onclick = closeSheet; return; }
     if (sheetKind === 'settings') {
       var vs = q('#volIn'); if (vs) vs.oninput = function () { vol = +vs.value; lsSet('iz-vol', vol); setVol(); };
       body.querySelectorAll('[data-perf]').forEach(function (b) { b.onclick = function () { perfMode = b.getAttribute('data-perf'); lsSet('iz-perf', perfMode); applyPerf(); refreshSheet(true); }; });
@@ -2686,7 +2720,6 @@
       up.master = mn;
       if (!pw) { done(); return; }
       Net.sha256(pw).then(function (h) {
-        if (SHOP.OWNER_HASH && h === SHOP.OWNER_HASH) { toast('ノブさんの合言葉とは別のものにしてください'); return; }
         up.masterHash = h; done();
       }).catch(function () { toast('この端末では合言葉を作れませんでした(https で開いてください)'); });
     };

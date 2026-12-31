@@ -32,14 +32,11 @@ var SHOP = {
      合言葉を決めたら tools/hash.html で指紋を作って、ここに貼る */
   PASSCODE_HASH: '',
 
-  /* 大将の合言葉の「指紋」。大将として入るとき(アドレスの最後に #owner)に聞かれる。
-     '' のあいだは、#owner で開けば だれでも大将になれる(おためし用) */
+  /* 大将の合言葉は「つなぐ係」が覚えている(ここには書かない)。大将用のアプリで はじめに入れた言葉が 合言葉になる */
   OWNER_HASH: '',
 
-  /* つなぎ先(Firebase)。空のあいだは「おためしモード」(同じスマホ・同じパソコンの中だけで動く) */
-  FIREBASE: {
-    databaseURL: ''           // 例: 'https://izakaya-nobu-default-rtdb.asia-southeast1.firebasedatabase.app'
-  },
+  /* つなぎ先(お店の「つなぐ係」)。空にすると「おためしモード」(同じスマホ・同じパソコンの中だけで動く) */
+  SERVER: 'https://izakaya-nobu.roguepinkstudios.workers.dev',
 
   /* ---------------- メニュー ----------------
      cat: 分類(下の CATS の id)/ kind: 'food'(料理)か 'drink'(飲み物)

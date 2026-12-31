@@ -974,3 +974,6 @@ details.ph-lib[open] > summary::after { content: '▴'; }
 details.ph-lib > summary span { margin-left: auto; font-size: 12px; opacity: .7; font-weight: 700; }
 details.ph-lib .ph-grid { margin-bottom: 8px; }
 .ph-sub { font-size: 12px; font-weight: 800; opacity: .75; margin: 6px 2px 4px; }
+
+/* 電波が切れたとき(つなぎなおすあいだ) 2026-12-31 */
+.link-bar { position: fixed; left: 50%; top: calc(var(--sat) + 4px); transform: translateX(-50%); z-index: 400; background: #7a1f14; color: #fff; font-size: 13px; font-weight: 700; padding: 6px 16px; border-radius: 999px; box-shadow: 0 3px 12px rgba(0,0,0,.4); pointer-events: none; }
