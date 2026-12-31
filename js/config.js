@@ -144,11 +144,27 @@ var SHOP = {
     { id: 'm-hiyukko',  title: 'ひゆっこちゃんは みんなのプリンセス', src: 'music/hiyukko-princess.m4a' },
     { id: 'm-sotto',    title: 'ぶちっじゃなくて そっと', src: 'music/sotto.m4a' },
     { id: 'm-chikyu',   title: '地球へようこそ',       src: 'music/chikyu-e-youkoso.m4a' },
-    { id: 'm-nidai',    title: '荷台の重さ',           src: 'music/nidai-no-omosa.m4a' }
+    { id: 'm-nidai',    title: '荷台の重さ',           src: 'music/nidai-no-omosa.m4a' },
+    { id: 'm-30en-shogatsu', title: '30円の先生 お正月版', src: 'music/30en-oshogatsu.m4a' },
+    { id: 'm-30en-misoka', title: '30円の先生 大みそか版', src: 'music/30en-oomisoka.m4a' },
+    { id: 'm-30en-3', title: '30円の先生 主題歌③', src: 'music/30en-shudaika3.m4a' },
+    { id: 'm-agari', title: 'あがりは どこだ?', src: 'music/agari-wa-dokoda.m4a' },
+    { id: 'm-namonaki', title: '名もなき者たちへ(ショート)', src: 'music/namonaki-short.m4a' },
+    { id: 'm-nanpure', title: 'ナンプレ旅日記', src: 'music/nanpure-tabinikki.m4a' },
+    { id: 'm-obra', title: 'Obra Eterna 終わらない工事', src: 'music/obra-owaranai-koji.m4a' },
+    { id: 'm-nobunobu-ska', title: 'のぶのぶ いざかやのぶ(スカ)', src: 'music/nobunobu-ska.m4a' }
   ],
   // お店の動画(大将のうしろのモニターで流せる。足すときは ここに1行)。11-20 ホームページの YouTube 動画を全部
   // tall: true … 縦に撮った動画(モニターを縦にする)。ショートでなくても縦の動画がある。足したら python3 tools/video-shape.py で確かめる(11-21 ノブさん)
   VIDEOS: [
+    { id: 'v-30en-1', src: 'https://youtu.be/LkjTL06M8OE', title: '30円の先生 第1話「お手伝いするから、30円ちょうだい」', tall: true },
+    { id: 'v-30en-2', src: 'https://youtu.be/q_tIubofsFg', title: '30円の先生 第2話「はじめてのアプリ」', tall: true },
+    { id: 'v-30en-3', src: 'https://youtu.be/EbxLBkXRBs4', title: '30円の先生 第3話「夜のコロン」', tall: true },
+    { id: 'v-30en-4', src: 'https://youtu.be/f0b8KofH55I', title: '30円の先生 第4話「パン屋の売れ残り 前編」', tall: true },
+    { id: 'v-30en-5', src: 'https://youtu.be/mOOWD_6QHy0', title: '30円の先生 第5話「パン屋の売れ残り 後編」', tall: true },
+    { id: 'v-30en-6', src: 'https://youtu.be/Mdk_jp3Qjew', title: '30円の先生 第6話「サッカーボールと、数字の魔法」', tall: true },
+    { id: 'v-30en-mv', src: 'https://youtu.be/WUqwcr4qupw', title: '30円の先生 主題歌 大みそか版', tall: true },
+    { id: 'v-nobunobu', src: 'https://youtu.be/Ago0fmcHVe0', title: 'のぶのぶ いざかやのぶ', tall: true },
     { id: 'v-kokoro', src: 'https://youtu.be/WsvsmZkaC2Q', title: '心上等', tall: true },
     { id: 'v-dear-e', src: 'https://youtu.be/pJwx7CJEMoc', title: 'dear feat. EMIRIN', tall: true },
     { id: 'v-dear',   src: 'https://youtu.be/k0y5ZOXHDFg', title: 'dear', tall: true },
