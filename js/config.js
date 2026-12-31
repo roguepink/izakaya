@@ -157,6 +157,9 @@ var SHOP = {
   // お店の動画(大将のうしろのモニターで流せる。足すときは ここに1行)。11-20 ホームページの YouTube 動画を全部
   // tall: true … 縦に撮った動画(モニターを縦にする)。ショートでなくても縦の動画がある。足したら python3 tools/video-shape.py で確かめる(11-21 ノブさん)
   VIDEOS: [
+    { id: 'v-nidai', src: 'https://youtu.be/j6ZQF08hjF4', title: '荷台の重さ', tall: true },
+    { id: 'v-choki', src: 'https://youtu.be/CUsiziJLsiQ', title: '超気持ちいい' },
+    { id: 'v-bbq', src: 'https://youtu.be/h2Uppam0Ieo', title: 'BBQ の一日', tall: true },
     { id: 'v-30en-1', src: 'https://youtu.be/LkjTL06M8OE', title: '30円の先生 第1話「お手伝いするから、30円ちょうだい」', tall: true },
     { id: 'v-30en-2', src: 'https://youtu.be/q_tIubofsFg', title: '30円の先生 第2話「はじめてのアプリ」', tall: true },
     { id: 'v-30en-3', src: 'https://youtu.be/EbxLBkXRBs4', title: '30円の先生 第3話「夜のコロン」', tall: true },
