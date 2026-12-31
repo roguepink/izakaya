@@ -15,7 +15,7 @@ ids = sys.argv[1:] or re.findall(r"\{ id: '([\w-]+)', name:", cfg[cfg.index('GAM
 FPS = "new Promise(r=>{let n=0,t0=performance.now();function f(t){n++;if(t-t0<4000)requestAnimationFrame(f);else r(Math.round(n*1000/(t-t0)))}requestAnimationFrame(f)})"
 bad = 0
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless=True, args=['--mute-audio'])
+    b = p.chromium.launch(executable_path='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless=True, args=['--mute-audio', '--use-angle=metal', '--ignore-gpu-blocklist'])
     for gid in ids:
         f = os.path.join(ROOT, 'games', gid + '.js'); kb = round(os.path.getsize(f) / 1024, 1) if os.path.exists(f) else -1
         c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3); pg = c.new_page(); errs = []
@@ -27,7 +27,7 @@ with sync_playwright() as p:
         for k in range(3):
             pg.evaluate("[...document.querySelectorAll('#izg .izg-go')].find(b=>/スタート|もう一回/.test(b.textContent)).click()"); pg.wait_for_timeout(1500)
             for j in range(6): pg.mouse.click(60 + j * 50, 400 + (j % 3) * 120); pg.wait_for_timeout(120)
-            fps.append(pg.evaluate(FPS)); sec = pg.evaluate(f"IZGAME.sec('{gid}')"); pg.wait_for_timeout(int(sec * 1000))
+            fps.append(pg.evaluate(FPS)); sec = pg.evaluate(f"IZGAME.sec('{gid}')"); pg.wait_for_function("/おしまい/.test((document.querySelector('#izg .izg-panel')||{}).textContent||'')", timeout=int((sec + 12) * 1000))
             cdp.send('HeapProfiler.collectGarbage'); mem.append(heap())
         res = pg.evaluate("(document.querySelector('#izg .izg-panel')||{}).textContent||''")
         ok = 0 <= kb <= 60 and min(fps) >= 50 and not errs and mem[-1] <= mem[0] + 3 and 'おしまい' in res

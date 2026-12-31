@@ -337,6 +337,10 @@ var SHOP = {
     { id: 'shirahadori', name: '真剣白刃取り', icon: '🗡️', sec: 120, unit: '本', noTimer: true, file: 'games/shirahadori.js', note: '刀が手にとどく瞬間にタップ。20本で 何本 受け止められるか' },   // 11-23 単独のゲームから移した(roguepink/shirahadori)
     { id: 'darts', name: 'ダーツ 10投勝負', icon: '🎯', sec: 120, noTimer: true, file: 'games/darts.js', note: '左右に動く的に、押した瞬間ダーツが飛ぶ。10投の合計点(最後は2倍)' },   // 11-23 単独のゲームから移した(roguepink/darts)
     { id: 'pk', name: 'PK チャレンジ', icon: '⚽', sec: 150, unit: 'ゴール', noTimer: true, file: 'games/pk.js', note: '矢印で ねらい・縦のゲージで 強さ。キーパーの すきまに 10本(MAX なら 必ず入る)' },   // 11-24 ノブさん
+    /* 年末年始のゲーム(ノブさん 2026-12-31「簡単にできて 点数を競える。3D で」)。from〜to の間だけ お店に出る(毎年 自動で)。three: true は 立体のゲーム(お店の 3D の部品を 使い回す) */
+    { id: 'joya', name: '除夜の鐘', icon: '🔔', sec: 75, noTimer: true, three: true, from: '12-26', to: '01-03', day: ['12-31'], file: 'games/joya.js', note: '光の輪が重なったら ゴーン。12回で 108点満点' },
+    { id: 'tako', name: '初夢だこ', icon: '🪁', sec: 40, three: true, from: '12-26', to: '01-11', day: ['01-01'], file: 'games/tako.js', note: '初日の出の空で 富士・鷹・なすびを集める。かみなり雲は よける' },
+    { id: 'mochi', name: '鏡もちタワー', icon: '🍡', sec: 180, noTimer: true, three: true, from: '12-26', to: '01-11', day: ['01-08'], file: 'games/mochi.js', note: '動く おもちを タップで落として 積む。どこまで 高くできるか' },
     { id: '_template', name: '焼き鳥タップ(お手本)', icon: '🍢', sec: 20, file: 'games/_template.js', note: '新しいゲームの お手本', off: true }
   ],
   NOBU_FACE: { hair: 'n2', brow: 'k4', eye: 'e2', nose: 2, beard: 'b1', beardColor: '#4a4542', face: 'tall', skin: 2, mouth: 'nsmile', headColor: '#2a3a6a', backText: 'のぶ' },   // 11-22 ノブさんが決めた: 顔は 髪を横に流す(8番)で統一。服の基本は 紺の法被+藍のはちまき+背中「のぶ」(6番)。はちまきの色・背中の文字は 着がえで 変えられる

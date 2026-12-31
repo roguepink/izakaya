@@ -22,7 +22,11 @@
 (function () {
   'use strict';
   var GAMES = {}, loading = {};
-  function cfg() { return ((window.SHOP && SHOP.GAMES) || []).filter(function (x) { return x && x.id && !x.off; }); }
+  /* 季節のゲーム(2026-12-31): from・to('12-26'〜'01-11' のような 月-日)を書いたゲームは、その間だけ 一覧に出る(年をまたいでもよい)。
+     その間の「日がわり」は 季節のゲームだけで回す。day に書いた日は、かならず そのゲーム。日付は 朝5時で変わる */
+  function md() { var t = new Date(Date.now() - 5 * 3600 * 1000); return ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }
+  function inSeason(x) { if (!x.from || !x.to) return true; var d = md(); return x.from <= x.to ? d >= x.from && d <= x.to : d >= x.from || d <= x.to; }
+  function cfg() { return ((window.SHOP && SHOP.GAMES) || []).filter(function (x) { return x && x.id && !x.off && inSeason(x); }); }
   function def(id, any) { var L = any ? ((window.SHOP && SHOP.GAMES) || []) : cfg(); for (var i = 0; i < L.length; i++) if (L[i] && L[i].id === id) return L[i]; return null; }   // any: off のものも(ためしのページ用)
   function dayIndex(d) {   // 日がわりの番号(朝5時で日がかわる。お店は夜なので 夜中の0時で変わらないように)
     d = d || new Date(); var t = new Date(d.getTime() - 5 * 3600 * 1000);
@@ -31,9 +35,19 @@
   function today(override) {
     var L = cfg(); if (!L.length) return null;
     if (override && def(override)) return def(override);
+    var S = L.filter(function (x) { return x.from; }), d = md(), only = S.filter(function (x) { return (x.day || []).indexOf(d) >= 0; })[0];
+    if (only) return only;
+    if (S.length) L = S;
     return L[dayIndex() % L.length];
   }
-  function load(id) {
+  var tool3d = null;
+  function load3d() {   // 立体のゲームの 共通の道具(遊ぶときだけ 1回)
+    return tool3d || (tool3d = new Promise(function (ok, ng) {
+      var s = document.createElement('script'); s.src = (window.IZGAME_BASE || '') + 'games/_3d.js'; s.onload = ok; s.onerror = function () { tool3d = null; s.remove(); ng(new Error('読めない: _3d')); }; document.head.appendChild(s);
+    }).then(function () { return window.IZG3.ready(); }).catch(function (e) { tool3d = null; throw e; }));
+  }
+  function load(id) { var d = def(id, true); return d && d.three ? load3d().then(function () { return loadGame(id); }) : loadGame(id); }
+  function loadGame(id) {
     if (GAMES[id]) return Promise.resolve(GAMES[id]);
     if (loading[id]) return loading[id];
     var d = def(id, true) || { file: 'games/' + id + '.js' };
@@ -195,7 +209,7 @@
     var mine = root;
     load(D.id).then(function (game) {
       if (root !== mine) return;   // 読みこみ中に やめた
-      G = game; kit = makeKit(); kit.g = g;
+      G = game; kit = makeKit(); kit.g = g; kit.root = root; kit.canvas = cv;
       var w = root.querySelector('.izg-wait'); if (w) w.remove();
       resize(); window.addEventListener('resize', resize);
       cv.addEventListener('pointerdown', function (e) { try { cv.setPointerCapture(e.pointerId); } catch (e2) {} if (G.pointer) G.pointer(kit, pos(e), 'down', e); });   // 指が 画面の外に出ても はなした所まで 受け取る
@@ -205,9 +219,10 @@
       window.addEventListener('keydown', onKey);
       if (G.init) G.init(kit);
       draw(); startScreen();
-    }).catch(function () {
+    }).catch(function (e) {
       if (root !== mine) return;
-      var w = root.querySelector('.izg-wait'); if (w) w.textContent = 'ゲームを読みこめませんでした。電波を たしかめて、もう一度 おためしください';
+      var w = root.querySelector('.izg-wait'); if (!w) { w = el('div', 'izg-wait'); root.appendChild(w); } w.style.cssText = 'width:80%;text-align:center;line-height:1.8';
+      w.textContent = e && e.no3d ? 'このスマホでは 立体のゲームが 動きませんでした。大将に ほかのゲームを たのんでください' : 'ゲームを読みこめませんでした。電波を たしかめて、もう一度 おためしください';
     });
   }
   function onKey(e) { if (kit && kit.phase === 'play' && G && G.key) G.key(kit, e.key); }
