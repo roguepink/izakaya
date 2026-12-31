@@ -1204,6 +1204,8 @@ function buildAvatar(raw, opt = {}) {
   buildAcc(skull, body, a, R, f);
   buildCostume(skull, body, a, R, f, cos, skinC, D);
   tuckHair(skull, hairObjs);
+  fitBands(skull, hairObjs);
+  if (window.__nobake) skull.userData.hairObjs = hairObjs;   // 点検の道具(tools/avatar-tenken.html)が 髪を見分けるため
   root.scale.setScalar(a.size);
   root.userData = { body, head, arms, fores, hands, legs, cheerMug, torso, t: Math.random() * 10, cheer: 0, talk: 0, blinkOn: 1, face, faceA: a, skin: skinC };
   if (!window.__nobake) bakeAvatar(root, [body, head, arms[0], arms[1], fores[0], fores[1], legs], new Set([cheerMug]));
@@ -1215,8 +1217,8 @@ function buildAvatar(raw, opt = {}) {
    その外へ はみ出した髪の点を、帽子の内がわへ 押しこむ(どの髪型・どの帽子でも 髪が突きぬけない) */
 function regHat(head, obj, d) { (head.userData.hats || (head.userData.hats = [])).push(Object.assign({ obj }, d)); }
 /* 頭に まく布(手ぬぐい・三角巾・バンダナ): 髪に そって おおい、ふちを 折り返し、うしろで むすぶ。水玉は 1つの形に まとめる(2026-12-29 作り直し。前は ヘルメットに見えた) */
-function clothCap(head, R, col, dot, dotR, rows) {
-  const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.07), r = HR * 1.045, sy = 0.96, th = 1.42, g = new THREE.Group(); g.position.set(0, R * 0.09, -R * 0.03); g.rotation.x = -0.3; head.add(g); regHat(head, g, { kind: 'dome', r, sy, th: th + 0.05 });
+function clothCap(head, R, col, dot, dotR, rows, taper) {   // taper = ふちの下の髪を なだらかに おさえる はば(女将の 長い髪: ふちと むすび目が 髪に うもれた 12-31)
+  const HR = Math.min(head.userData.hairR || R * 1.12, R * 1.07), r = HR * 1.045, sy = 0.96, th = 1.42, g = new THREE.Group(); g.position.set(0, R * 0.09, -R * 0.03); g.rotation.x = -0.3; head.add(g); regHat(head, g, { kind: 'dome', r, sy, th: th + 0.05, taper });
   const wr = (t, p) => 1 + 0.012 * Math.sin(p * 9 + t * 4) * Math.max(0, -Math.sin(p)) * Math.min(1, t);   // うしろの方だけ 布の しわ
   const at = (t, p, k = 1) => { const q = r * k * wr(t, p); return new THREE.Vector3(Math.cos(p) * Math.sin(t) * q, Math.cos(t) * q * sy, Math.sin(p) * Math.sin(t) * q); };
   const geo = new THREE.SphereGeometry(r, 32, 14, 0, Math.PI * 2, 0, th), gp = geo.attributes.position; for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i), t = Math.acos(Math.min(1, y / r)), p = Math.atan2(z, x), v = at(t, p); gp.setXYZ(i, v.x, v.y, v.z); } geo.computeVertexNormals(); g.add(tm(geo, col, 0, 0, 0, 0.003));
@@ -1224,6 +1226,13 @@ function clothCap(head, R, col, dot, dotR, rows) {
   if (dot) { const L = []; for (let k = 1; k <= rows; k++) { const t = th * (k - 0.35) / rows, n = Math.max(4, Math.round(Math.sin(t) * rows * 4.6)); for (let j = 0; j < n; j++) { const v = at(t, (j + (k % 2) / 2) / n * Math.PI * 2, 1.012), c = new THREE.CircleGeometry(dotR, 9); c.lookAt(v.clone().multiply(new THREE.Vector3(1, 1 / sy / sy, 1))); c.translate(v.x, v.y, v.z); L.push(c.toNonIndexed()); } } g.add(new THREE.Mesh(mergeGeos(L, ['position', 'normal']), toon(dot))); }
   const b = at(th, -Math.PI / 2, 1.03), kn = tm(new THREE.SphereGeometry(0.02, 12, 9), shade(col, 0.9), b.x, b.y, b.z, 0.002); kn.scale.set(1.25, 0.9, 0.8); g.add(kn);
   [-1, 1].forEach((d) => { const t = tm(new THREE.SphereGeometry(0.04, 12, 8), col, b.x + d * 0.032, b.y - 0.036, b.z - 0.006, 0.002); t.scale.set(0.46, 1.1, 0.16); t.rotation.z = d * 0.62; g.add(t); });
+}
+/* カチューシャ: 髪の大きさに 合わせて 耳から耳へ。はしは 丸く ふさぐ(下から見ると 中が 見えた 12-31) */
+function kachusha(head, R, col) {
+  const HR = head.userData.hairR || R * 1.12, holder = new THREE.Group(); holder.rotation.x = -0.32; holder.position.set(0, R * 0.05, -R * 0.02);
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(HR * 1.03, 0.0125, 8, 36, Math.PI), toon(col)); arc.scale.z = 2.0; arc.add(outlineOf(arc.geometry, 0.002, '#' + arc.material.color.getHexString()));
+  [-1, 1].forEach((d) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 8, 6), arc.material); e.position.x = d * HR * 1.03; arc.add(e); });
+  holder.add(arc); head.add(holder);
 }
 /* ふっくらした リボン(どの向きから見ても リボンに見える) */
 function bowMesh(col, sz = 1) {
@@ -1233,10 +1242,13 @@ function bowMesh(col, sz = 1) {
   const m = mergeGeos(W.map((q) => q.toNonIndexed()), ['position', 'normal']); g.add(tm(weld(m), col, 0, 0, 0, 0.002)); const k = tm(new THREE.SphereGeometry(0.0145, 12, 9), shade(col, 0.82), 0, 0, 0.004, 0.0015); k.scale.set(0.9, 1.15, 0.95); g.add(k); g.scale.setScalar(sz); return g;
 }
 const HAT_STATS = { before: 0, after: 0, max: 0 };
-function hatOut(h, w) {   // 帽子の内がわから どれだけ はみ出しているか(はみ出していなければ 0 以下)と、押しこんだ点
+function hatOut(h, w, longFront) {   // 帽子の内がわから どれだけ はみ出しているか(はみ出していなければ 0 以下)と、押しこんだ点
   if (h.kind === 'dome') {
     const x = w.x, y = w.y / h.sy, z = w.z, len = Math.hypot(x, y, z) || 1e-6, th = Math.acos(Math.max(-1, Math.min(1, y / len)));
-    if (th > h.th + 0.03) return [0, null];
+    if (th > h.th + 0.03) {
+      if (!h.taper || th > h.th + 0.03 + h.taper) return [0, null];
+      const lim = h.r * (0.972 + (th - h.th - 0.03) / h.taper * 0.2), kk = lim / len; return len > lim ? [len - lim, new THREE.Vector3(x * kk, y * kk * h.sy, z * kk)] : [0, null];
+    }
     const k = h.r * 0.962 / len; return [len - h.r * 0.985, new THREE.Vector3(x * k, y * k * h.sy, z * k)];
   }
   if (h.kind === 'ell') {   // 平たい丸(ベレー帽): 上半分に出た点を 中へ
@@ -1246,7 +1258,7 @@ function hatOut(h, w) {   // 帽子の内がわから どれだけ はみ出し�
   if (h.kind === 'cyl') {   // 筒(板前帽): 筒の下より上で、外に出た点を 中へ
     if (w.y < -h.h / 2) {   // 帽子のすぐ下: 短い前髪の先は 帽子の中へ しまう。横の髪は ふちから なだらかに 出す(12-29)
       const dn = -h.h / 2 - w.y, r0 = Math.hypot(w.x, w.z) || 1e-6; if (dn > 0.07) return [0, null];
-      if (dn < 0.034 && w.z > h.r * 0.5) return [0.01, new THREE.Vector3(w.x * 0.86, -h.h / 2 + 0.02, w.z * 0.86)];
+      if (dn < 0.034 && w.z > h.r * 0.5 && !longFront) { const sc = Math.min(0.86, h.r * 0.93 / r0); return [0.01, new THREE.Vector3(w.x * sc, -h.h / 2 + 0.02, w.z * sc)]; }   // 長い前髪(マッシュなど)は しまわない: 先だけ 残って 細い すじに 見えた(12-31)
       const lim = h.r * 0.955 + dn * 1.1, k = lim / r0; return r0 > lim ? [r0 - lim, new THREE.Vector3(w.x * k, w.y, w.z * k)] : [0, null];
     }
     const rr = Math.hypot(w.x, w.z) || 1e-6, out = Math.max(rr - h.r * 0.97, w.y - h.h / 2 * 0.97);   // 横か 天井から 出ている
@@ -1259,6 +1271,27 @@ function hatOut(h, w) {   // 帽子の内がわから どれだけ はみ出し�
   }
   return [0, null];
 }
+/* はちまきを 髪の外がわに そわせる(女将の 長い髪・ウェーブ・ハーフアップ: うしろで 髪の中に うもれて 切れ切れに 見えた 12-31)。
+   髪の外がわを 輪の向きごとに 測り、うもれる所だけ 輪を ふくらませる。むすび目も 髪の上に 出す */
+function fitBands(skull, hairObjs) {
+  const hats = (skull.userData.hats || []).filter((h) => h.kind === 'band' && h.fit); if (!hats.length) return;
+  const hair = []; hairObjs.forEach((o) => o.traverse((m) => { if (m.isMesh && m.material !== LINE_M) hair.push(m); }));
+  skull.updateMatrixWorld(true);
+  const rc = new THREE.Raycaster(), N = 24, o = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Vector3();
+  hats.forEach((h) => {
+    const M = h.obj.matrixWorld, inv = M.clone().invert(), raw = [];
+    for (let k = 0; k < N; k++) {
+      const an = k / N * Math.PI * 2; let rr = h.r;
+      for (const dz of [-0.014, 0, 0.014]) { o.set(Math.cos(an) * 0.6, Math.sin(an) * 0.6, dz).applyMatrix4(M); c.set(0, 0, dz).applyMatrix4(M); rc.set(o, c.sub(o).normalize()); const hit = rc.intersectObjects(hair, false)[0]; if (hit) { q.copy(hit.point).applyMatrix4(inv); rr = Math.max(rr, Math.hypot(q.x, q.y) + 0.003); } }
+      raw.push(Math.min(rr, h.r * 1.16));
+    }
+    const mx = raw.map((_, i) => Math.max(raw[(i + N - 1) % N], raw[i], raw[(i + 1) % N])), rho = mx.map((_, i) => (mx[(i + N - 1) % N] + mx[i] * 2 + mx[(i + 1) % N]) / 4);
+    const at = (an) => { const t = ((an / (Math.PI * 2)) % 1 + 1) % 1 * N, i = Math.floor(t) % N, fr = t - Math.floor(t); return rho[i] * (1 - fr) + rho[(i + 1) % N] * fr; };
+    if (Math.max(...rho) > h.r + 0.003) h.obj.traverse((m) => { if (!m.isMesh) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), k = at(Math.atan2(y, x)) / h.r; p.setXY(i, x * k, y * k); } p.needsUpdate = true; if (m.material !== LINE_M) m.geometry.computeVertexNormals(); });
+    const rb = at(-Math.PI / 2), y = h.obj.position.y + Math.sin(h.tlt) * rb, z = -(Math.cos(h.tlt) * rb + 0.008);   // むすび目: 輪の うしろの点に
+    h.fit.forEach((e, i) => { if (i === 0) e.position.set(0, y, z); else { e.position.y = y - 0.04; e.position.z = z - 0.005; } });
+  });
+}
 function tuckHair(skull, hairObjs) {
   const hats = skull.userData.hats; if (!hats || !hats.length) return;
   skull.updateMatrixWorld(true);
@@ -1269,17 +1302,18 @@ function tuckHair(skull, hairObjs) {
     if (!ms.isMesh || !ms.geometry || !ms.geometry.attributes.position) return;
     const toSkull = new THREE.Matrix4().multiplyMatrices(inv, ms.matrixWorld), fromSkull = toSkull.clone().invert();
     const p = ms.geometry.attributes.position; let changed = false;
+    const longF = H.map((X) => { if (X.h.kind !== 'cyl') return false; for (let i = 0; i < p.count; i++) { const w = v.fromBufferAttribute(p, i).applyMatrix4(toSkull).applyMatrix4(X.toHat); if (w.z > X.h.r * 0.5 && w.y < -X.h.h / 2 - 0.05) return true; } return false; });
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(toSkull);
       for (const X of H) {
-        const w = v.clone().applyMatrix4(X.toHat), [out, fix] = hatOut(X.h, w);
+        const w = v.clone().applyMatrix4(X.toHat), [out, fix] = hatOut(X.h, w, longF[H.indexOf(X)]);
         if (out > 0) { HAT_STATS.before++; HAT_STATS.max = Math.max(HAT_STATS.max, out); if (!window.__noTuck && fix) { v.copy(fix.applyMatrix4(X.fromHat)); changed = true; } }
       }
       if (changed) { const q = v.clone().applyMatrix4(fromSkull); p.setXYZ(i, q.x, q.y, q.z); }
     }
     if (changed) { p.needsUpdate = true; ms.geometry.computeVertexNormals(); }
     // 押しこんだあとに もう一度 数える(確認用)
-    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(toSkull); for (const X of H) { const [out] = hatOut(X.h, v.clone().applyMatrix4(X.toHat)); if (out > 0.0005) HAT_STATS.after++; } }
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(toSkull); for (const X of H) { const [out] = hatOut(X.h, v.clone().applyMatrix4(X.toHat), longF[H.indexOf(X)]); if (out > 0.0005) HAT_STATS.after++; } }
   }));
 }
 
@@ -1436,8 +1470,7 @@ function buildAcc(head, body, a, R, f) {
       const btc = AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor); const b2 = tm(new THREE.SphereGeometry(HR, 28, 14), btc, 0, HR * 0.05, 0, 0.003); b2.scale.set(1.03, 0.46, 1.0); g.add(b2); regHat(head, b2, { kind: 'ell', r: HR });
       g.add(tm(new THREE.CylinderGeometry(HR * 0.82, HR * 0.85, HR * 0.08, 28), shade(btc, 0.85), 0, -HR * 0.2, 0, 0.002));   // かぶり口
       g.add(tm(new THREE.CylinderGeometry(0.006, 0.008, 0.03, 6), shade(btc, 0.6), 0, HR * 0.53, 0)); break; }
-    case 'band': { const HR = head.userData.hairR || R * 1.12, holder = new THREE.Group(); holder.rotation.x = -0.32; holder.position.set(0, R * 0.05, -R * 0.02);   // カチューシャ: 耳から耳へ、前髪の うしろを通す
-      const arc = new THREE.Mesh(new THREE.TorusGeometry(HR * 1.03, 0.0125, 8, 36, Math.PI), toon(AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor))); arc.scale.z = 2.0; arc.add(outlineOf(arc.geometry, 0.002, '#' + arc.material.color.getHexString())); holder.add(arc); head.add(holder); break; }
+    case 'band': kachusha(head, R, AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor)); break;   // カチューシャ: 耳から耳へ、前髪の うしろを通す
     case 'ribbon': { const HR = head.userData.hairR || R * 1.12, g = new THREE.Group(); g.position.set(HR * 0.7, HR * 0.78, HR * 0.08); g.rotation.set(0, 0.55, -0.6);   // リボン: 頭の右上(前から見える)
       g.position.set(HR * 0.62, HR * 0.82, HR * 0.14); g.rotation.set(-0.35, 0.45, -0.5); g.add(bowMesh(AVATAR.color(AVATAR.CLOTH_COLOR, a.accColor), 1.4)); head.add(g); break; }
   }
@@ -1541,16 +1574,17 @@ function buildAcc(head, body, a, R, f) {
   }
   if (a.owner) {
     const Rh = f ? R * 1.2 : R;   // 女性は髪がふくらんでいるので、頭の飾りを ひとまわり大きく(髪にうもれないように)
+    const capTaper = f && /^(long|wave|halfup)$/.test(a.hair) ? 0.55 : 0;   // うしろ髪が ふくらむ髪型だけ: 布の ふちの下の髪を なだらかに おさえる(ポニーテールなどは そのままで きれい)
     switch (a.head) {
       case 'hachimaki': case 'nejiri': { const nb = a.special === 'nobu', Rb = f ? R * 0.98 : R, up = nb ? 0.07 : 0.12, tlt = nb ? 0.06 : 0.1, hc = a.headColor || '#f6f4ee';   // まゆを 隠さない高さに巻く(12-29 お客さん・女将も 少し上へ)
         const rr = Rb * (nb ? (a.face === 'long' ? 0.97 : a.face === 'tall' ? 0.97 : 0.995) : 1.04), hold = new THREE.Group(); hold.position.y = Rb * (0.3 + up); hold.rotation.x = Math.PI / 2 + tlt; if (nb) hold.scale.x = a.face === 'long' ? 0.93 : a.face === 'tall' ? 0.92 : 0.955; head.add(hold);   // 大将ノブ: 面長のときは横はばが せまいので 横を しぼる(浮かないように)
         if (a.head === 'nejiri') [[hc, 0], ['#3a4f8e', Math.PI]].forEach(([c, ph]) => { const L = []; for (let k = 0; k < 168; k++) { const an = k / 168 * Math.PI * 2, q = an * 15 + ph; L.push(new THREE.Vector3(Math.cos(an) * (rr + Math.cos(q) * 0.0085), Math.sin(an) * (rr + Math.cos(q) * 0.0085), Math.sin(q) * 0.0085)); } hold.add(tm(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L, true), 168, 0.0125, 6, true), c, 0, 0, 0, c === hc ? 0.002 : 0)); });   // 白と紺の布を ねじり合わせる
         else { const bg = new THREE.TorusGeometry(rr, 0.0105, 8, 44); bg.scale(1, 1, 1.75); hold.add(tm(bg, hc, 0, 0, 0, 0.003)); }
-        if (!nb) regHat(head, hold, { kind: 'band', r: rr });   // 髪を はちまきで しめる(長い髪のとき 髪の中に かくれて 途中で切れて見えた 12-29)
-        const bz = -(f ? rr * 0.86 : rr + 0.008), by = Rb * (0.3 + up) + Math.sin(tlt) * rr, kn = tm(new THREE.SphereGeometry(0.021, 12, 9), hc, 0, by, bz, 0.002); kn.scale.set(1.2, 0.9, 0.8); head.add(kn);
-        [-1, 1].forEach((d) => { const tl = tm(new THREE.SphereGeometry(0.045, 12, 8), hc, d * 0.034, by - 0.04, bz - 0.005, 0.002); tl.scale.set(0.42, 1.1, 0.13); tl.rotation.z = d * 0.55; head.add(tl); });
+        const ends = []; if (!nb) regHat(head, hold, { kind: 'band', r: rr, tlt, fit: f ? ends : null });   // 髪を はちまきで しめる(長い髪のとき 髪の中に かくれて 途中で切れて見えた 12-29)
+        const bz = -(f ? rr * 0.86 : rr + 0.008), by = Rb * (0.3 + up) + Math.sin(tlt) * rr, kn = tm(new THREE.SphereGeometry(0.021, 12, 9), hc, 0, by, bz, 0.002); kn.scale.set(1.2, 0.9, 0.8); head.add(kn); ends.push(kn);
+        [-1, 1].forEach((d) => { const tl = tm(new THREE.SphereGeometry(0.045, 12, 8), hc, d * 0.034, by - 0.04, bz - 0.005, 0.002); tl.scale.set(0.42, 1.1, 0.13); tl.rotation.z = d * 0.55; head.add(tl); ends.push(tl); });
         break; }
-      case 'tenugui': clothCap(head, R, '#2a3a6a', '#f4f1e8', 0.0085, 6); break;   // 豆しぼり
+      case 'tenugui': clothCap(head, R, '#2a3a6a', '#f4f1e8', 0.0085, 6, capTaper); break;   // 豆しぼり
       case 'itamae': { const c = tm(new THREE.CylinderGeometry(Rh * 0.95, Rh * 1.0, Rh * 0.9, 24), '#f6f4ee', 0, Rh * 0.8, -Rh * 0.05, 0.003); head.add(c); regHat(head, c, { kind: 'cyl', r: Rh * 0.95, h: Rh * 0.9 }); break; }
       case 'kanzashi': { const HR = head.userData.hairR || R * 1.12, dr = new THREE.Vector3(0.74, 0.6, 0.3).normalize(), g = new THREE.Group(); g.position.copy(dr).multiplyScalar(HR * 1.02); g.lookAt(g.position.clone().add(dr)); g.scale.setScalar(1.45); head.add(g);   // かんざし: 髪に さした 花 + 金の軸 + ゆれる 飾り(前は 頭から はなれて 浮いていた)
         const st = tm(new THREE.CylinderGeometry(0.0035, 0.0035, 0.15, 8), '#d8b04a', -0.012, 0.028, 0.006); st.rotation.z = 0.9; g.add(st);
@@ -1560,10 +1594,10 @@ function buildAcc(head, body, a, R, f) {
       case 'flower': { const g = new THREE.Group(); g.position.set(Rh * 0.78, Rh * 0.52, Rh * 0.28); g.rotation.y = 1.0; g.scale.setScalar(1.45);   // 花の髪かざり(耳の上)
         for (let k = 0; k < 5; k++) { const an = k / 5 * Math.PI * 2; const pt = tm(new THREE.SphereGeometry(Rh * 0.13, 12, 8), '#f28aa8', Math.cos(an) * Rh * 0.15, Math.sin(an) * Rh * 0.15, 0, 0.002); pt.scale.z = 0.45; g.add(pt); }
         g.add(tm(new THREE.SphereGeometry(Rh * 0.09, 10, 8), '#f6d64a', 0, 0, Rh * 0.04)); head.add(g); break; }
-      case 'sankaku': clothCap(head, R, '#fbf4f0', '#ee7a9a', 0.0075, 5); break;
+      case 'sankaku': clothCap(head, R, '#fbf4f0', '#ee7a9a', 0.0075, 5, capTaper); break;
       case 'ribbon': { const g = bowMesh('#e86a8a', 1.35), HR = head.userData.hairR || R * 1.12; g.position.set(HR * 0.6, HR * 0.82, HR * 0.16); g.rotation.set(-0.35, 0.45, -0.5); head.add(g); break; }
-      case 'band': { const holder = new THREE.Group(); holder.rotation.x = 0.3; holder.position.y = Rh * 0.02; holder.add(new THREE.Mesh(new THREE.TorusGeometry(f ? R * 1.13 : R * 1.15, 0.015, 6, 30, Math.PI), toon('#e85a7a'))); head.add(holder); break; }
-      case 'bandana': clothCap(head, R, '#9a2430', '#f6e9d8', 0.006, 6); break;
+      case 'band': kachusha(head, R, '#e85a7a'); break;   // 女将の カチューシャ: お客さんと 同じ作りに(前は 大きさが 髪に 合わず、浮いたり うもれたりした 12-31)
+      case 'bandana': clothCap(head, R, '#9a2430', '#f6e9d8', 0.006, 6, capTaper); break;
     }
     const put2 = (geo, color) => { const m = tm(geo, color, 0, 0, 0, 0.002); body.add(m); return m; };
     if (a.apron && a.apron !== 'none') {   // 前掛け: 下の角が丸く、体に そって 曲がった布 + 腰ひも + ポケット

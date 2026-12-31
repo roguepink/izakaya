@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アバターの点検</title>
+<style>html,body{margin:0;background:#3a2414;color:#fff;font-family:sans-serif}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script>window.__nobake = true;</script>
+<script src="../js/config.js"></script><script src="../js/avatar-data.js"></script>
+<script type="module" src="../js/scene3d.js"></script>
+<script type="module">
+/* アバターの点検(作る人の確認用・2026-12-31)。椅子に座らせて、まわりから機械で数える:
+   ・透け: いちばん手前の面が「裏がわ」(描かれない面)で、その奥が 背景か 遠くの面 → 体や服に穴があいて見える
+   ・椅子: 座面の下に 服・髪・体が 出ていないか
+   ・帽子: 帽子の手前に 髪が 見えていないか
+   tenken(アバター) → 数。 shot(アバターの配列, 向き) → 絵 */
+const wait = () => new Promise((r) => { if (window.IZ3D) r(); else addEventListener('iz3d-ready', r, { once: true }); });
+await wait();
+const { THREE, buildAvatar, HAT_STATS } = window.IZ3D;
+const cv = document.getElementById('c');
+const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); R.outputColorSpace = THREE.SRGBColorSpace;
+const W = 320, H = 400, RT = new THREE.WebGLRenderTarget(W, H), buf = new Uint8Array(W * H * 4);
+const STOOL_Y = 0.7;
+function stool() {   // お店の椅子と同じ形(js/scene3d.js)。座面の上が y=0
+  const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: '#a83a28' }), m2 = new THREE.MeshLambertMaterial({ color: '#8a6a42' });
+  const top = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.11, 0.0], [0.17, -0.006], [0.192, -0.022], [0.196, -0.04], [0.188, -0.058], [0.17, -0.066], [0, -0.066]].map((q) => new THREE.Vector2(q[0], q[1])).reverse(), 26), m); g.add(top);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.011, 6, 22), m2); ring.rotation.x = Math.PI / 2; ring.position.y = 0.27 - STOOL_Y; g.add(ring);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, STOOL_Y - 0.06, 10), m2); pole.position.y = -STOOL_Y + (STOOL_Y - 0.06) / 2; g.add(pole);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.014, 24, 1, true), m2); rim.position.y = -0.062; g.add(rim);
+  g.traverse((o) => { o.userData.stool = 1; }); return g;
+}
+const facing = (stoolC) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { mode: { value: 0 } },
+  vertexShader: 'varying float d; void main(){ vec4 v = modelViewMatrix * vec4(position,1.0); d = -v.z; gl_Position = projectionMatrix * v; }',
+  fragmentShader: 'uniform float mode; varying float d; void main(){ float q = clamp(d / 4.0, 0.0, 1.0) * 65535.0; float hi = floor(q / 256.0), lo = q - hi * 256.0; float r = mode > 1.5 ? 0.5 : (mode > 0.5 || gl_FrontFacing) ? 0.0 : 1.0; gl_FragColor = vec4(r, hi / 255.0, lo / 255.0, 1.0); }' });
+const M_FACE = facing(), M_ALWAYS = facing(), M_STOOL = facing(), M_FRONT = M_ALWAYS.clone(); M_ALWAYS.uniforms.mode.value = 1; M_STOOL.uniforms.mode.value = 2; M_FRONT.uniforms.mode.value = 1; M_FRONT.side = THREE.FrontSide;
+const M_LINE = M_ALWAYS.clone(); M_LINE.uniforms.mode.value = 1; M_LINE.side = THREE.BackSide;   // ふちの線(うら返しの ひとまわり大きい形)は 本番でも 見えるので、2回目には 入れる
+const isLine = (m) => m.material.side === THREE.BackSide && !m.material.transparent && m.visible !== false;
+const flat = (c, side) => new THREE.MeshBasicMaterial({ color: c, side: side == null ? THREE.FrontSide : side });
+const cam = new THREE.PerspectiveCamera(34, W / H, 0.05, 10);
+function aim(az, el, size, cy) { const d = 2.2, c = Math.cos(el), y = (cy == null ? 0.28 : cy) * size; cam.position.set(Math.sin(az) * c * d, y + Math.sin(el) * d, Math.cos(az) * c * d); cam.lookAt(0, y, 0.04); cam.updateMatrixWorld(); }
+function read(S) { R.setRenderTarget(RT); R.setClearColor('#000000', 1); R.clear(); R.render(S, cam); R.readRenderTargetPixels(RT, 0, 0, W, H, buf); R.setRenderTarget(null); return buf; }
+function parts(av) {   // 部品を 見分ける
+  const skull = av.userData.head.children[0], hair = new Set(), hat = new Set();
+  (skull.userData.hairObjs || []).forEach((o) => o.traverse((m) => hair.add(m)));
+  (skull.userData.hats || []).forEach((h) => h.obj.traverse((m) => hat.add(m)));
+  const all = []; av.traverse((m) => { if (m.isMesh) all.push(m); });
+  return { all, hair, hat };
+}
+function swap(list, fn) { const keep = list.map((m) => [m, m.material, m.visible]); list.forEach((m) => { const r = fn(m); if (r === null) m.visible = false; else m.material = r; }); return () => keep.forEach(([m, mt, v]) => { m.material = mt; m.visible = v; }); }
+const AZ = 12, ELS = [-0.12, 0.26, 0.75];
+window.THREE = THREE; window.buildAvatar = buildAvatar;
+window.tenken = (a, o = {}) => {
+  HAT_STATS.before = HAT_STATS.after = 0;
+  const S = new THREE.Scene(), av = buildAvatar(a, o.standing ? { standing: true } : {}), st = stool(); S.add(av); if (!o.standing) S.add(st); S.updateMatrixWorld(true);
+  const size = av.scale.x, P = parts(av), stoolM = []; st.traverse((m) => { if (m.isMesh) stoolM.push(m); });
+  const hide = (m) => m.material.side === THREE.BackSide || m.material.transparent || m.visible === false;
+  const res = { hatAfter: HAT_STATS.after, hole: 0, holeMax: 0, holeAt: '', far: 0, farMax: 0, farAt: '', hairHat: 0, hairHatMax: 0, hairHatAt: '', under: 0, underY: 0, tris: 0 };
+  P.all.forEach((m) => { if (!hide(m)) res.tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; });
+  // 1) 透け
+  const A = new Float32Array(W * H), B = new Float32Array(W * H), red = new Uint8Array(W * H);
+  for (const el of ELS) for (let k = 0; k < AZ; k++) {
+    const az = k / AZ * Math.PI * 2; aim(az, el, size);
+    let un = swap(P.all.concat(stoolM), (m) => hide(m) ? null : m.userData.stool ? M_STOOL : m.material.side === THREE.DoubleSide ? M_ALWAYS : M_FACE); let b = read(S);
+    for (let i = 0; i < W * H; i++) { red[i] = b[i * 4] > 200 ? 1 : 0; A[i] = b[i * 4 + 3] ? (b[i * 4 + 1] * 256 + b[i * 4 + 2]) / 65535 * 4 : 0; }
+    un(); un = swap(P.all.concat(stoolM), (m) => isLine(m) ? M_LINE : hide(m) ? null : m.material.side === THREE.DoubleSide ? M_ALWAYS : M_FRONT); b = read(S); un();
+    let hole = 0, far = 0;
+    for (let i = 0; i < W * H; i++) { if (!red[i]) continue; const d = (b[i * 4 + 1] * 256 + b[i * 4 + 2]) / 65535 * 4; if (d === 0 || b[i * 4 + 1] + b[i * 4 + 2] === 0) hole++; else if (d - A[i] > 0.06) far++; }
+    res.hole += hole; res.far += far; const at = Math.round(az * 180 / Math.PI) + '/' + Math.round(el * 180 / Math.PI);
+    if (hole > res.holeMax) { res.holeMax = hole; res.holeAt = at; } if (far > res.farMax) { res.farMax = far; res.farAt = at; }
+    // 3) 帽子の手前の髪
+    if (P.hat.size && P.hair.size) {
+      un = swap(P.all.concat(stoolM), (m) => hide(m) || !P.hat.has(m) ? null : flat('#00ff00', m.material.side)); b = read(S); for (let i = 0; i < W * H; i++) red[i] = b[i * 4 + 1] > 200 ? 1 : 0; un();
+      un = swap(P.all.concat(stoolM), (m) => hide(m) ? null : flat(P.hair.has(m) ? '#ff00ff' : P.hat.has(m) ? '#00ff00' : '#000000', m.material.side)); b = read(S); un();
+      let n = 0; for (let i = 0; i < W * H; i++) if (red[i] && b[i * 4] > 200 && b[i * 4 + 2] > 200) n++;
+      res.hairHat += n; if (n > res.hairHatMax) { res.hairHatMax = n; res.hairHatAt = at; }
+    }
+  }
+  // 2) 椅子: 座面の下に出ている点(体・服・髪。足は 椅子の前に下がるので 当たらない)
+  if (!o.standing) { const v = new THREE.Vector3(); let lowY = 0;
+    P.all.forEach((m) => { if (hide(m)) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); const r = Math.hypot(v.x, v.z); if (v.y < -0.07 && r < 0.18) { res.under++; lowY = Math.min(lowY, v.y); } } });
+    res.underY = +lowY.toFixed(3); }
+  dispose(av); return res;
+};
+function dispose(av) { av.traverse((m) => { if (m.isMesh && m.geometry) m.geometry.dispose(); }); }
+/* 絵: list = [[アバター, 名前], …]、views = [[横の角度(度), 上からの角度(度)], …]。1人につき views の数だけ横に並べる。mode: 'body'(椅子ごと)/'head'(頭) */
+window.shot = (list, views, mode, o = {}) => {
+  const cw = o.cw || 200, ch = o.ch || (mode === 'head' ? 200 : 260), per = o.per || Math.max(1, Math.floor(1800 / (cw * views.length))), cols = per * views.length, rows = Math.ceil(list.length / per);
+  cv.width = cols * cw; cv.height = rows * ch; cv.style.width = cols * cw + 'px'; cv.style.height = rows * ch + 'px'; R.setPixelRatio(1); R.setSize(cols * cw, rows * ch, false); R.setScissorTest(true); R.setClearColor('#4a2e1a', 1);
+  const S = new THREE.Scene(); S.add(new THREE.HemisphereLight('#fff1dc', '#5a3a22', 1.6)); const dl = new THREE.DirectionalLight('#ffe0b0', 1.8); S.add(dl);
+  const c2 = new THREE.PerspectiveCamera(mode === 'head' ? 13 : 22, cw / ch, 0.05, 10), labels = [];
+  list.forEach(([a, nm], i) => {
+    const av = buildAvatar(a, o.standing ? { standing: true } : {}), st = stool(); S.add(av); if (!o.standing) S.add(st); const size = av.scale.x;
+    if (o.diag) av.traverse((m) => { if (m.isMesh && m.material.side !== THREE.BackSide && !m.material.transparent) m.material = M_DIAG(m); });
+    views.forEach(([azd, eld], k) => {
+      const az = azd * Math.PI / 180, el = eld * Math.PI / 180, d = 2.2, c = Math.cos(el), cy = (mode === 'head' ? 0.62 : 0.2) * size;
+      c2.position.set(Math.sin(az) * c * d, cy + Math.sin(el) * d, Math.cos(az) * c * d); c2.lookAt(0, cy, 0.03); dl.position.copy(c2.position).add(new THREE.Vector3(0.8, 1.5, 0));
+      const x = ((i % per) * views.length + k) * cw, y = (rows - 1 - Math.floor(i / per)) * ch; R.setViewport(x, y, cw, ch); R.setScissor(x, y, cw, ch); R.clear(); R.render(S, c2);
+      if (k === 0) labels.push([x + 4, Math.floor(i / per) * ch + 14, nm]);
+    });
+    S.remove(av); S.remove(st); dispose(av);
+  });
+  R.setScissorTest(false); return labels;
+};
+const DIAG = {}; function M_DIAG(m) { const side = m.material.side; const k = 'd' + side; return DIAG[k] || (DIAG[k] = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying vec3 n; void main(){ n = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }', fragmentShader: 'varying vec3 n; void main(){ float l = 0.35 + 0.65 * abs(normalize(n).z); gl_FragColor = ' + (side === THREE.DoubleSide ? 'vec4(vec3(0.75) * l, 1.0)' : 'gl_FrontFacing ? vec4(vec3(0.75) * l, 1.0) : vec4(1.0, 0.0, 0.9, 1.0)') + '; }' })); }
+/* 透けの場所を 絵にする: ふつうの絵の上に、背景まで透ける所=ピンク・奥の面が見える所=黄色 */
+window.holeShot = (list, views, o = {}) => {
+  const k = o.k || 1, cw = W * k, ch = H * k, per = o.per || Math.max(1, Math.floor(1900 / (cw * views.length))), cols = per * views.length, rows = Math.ceil(list.length / per);
+  let c2d = document.getElementById('c2'); if (!c2d) { c2d = document.createElement('canvas'); c2d.id = 'c2'; document.body.insertBefore(c2d, cv); cv.style.display = 'none'; }
+  c2d.width = cols * cw; c2d.height = rows * ch; const g = c2d.getContext('2d'); g.imageSmoothingEnabled = false;
+  const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; const tg = tmp.getContext('2d'), img = tg.createImageData(W, H);
+  const lit = new THREE.WebGLRenderTarget(W, H, { colorSpace: THREE.SRGBColorSpace }), lb = new Uint8Array(W * H * 4);
+  list.forEach(([a, nm], i) => {
+    const S = new THREE.Scene(); S.add(new THREE.HemisphereLight('#fff1dc', '#5a3a22', 1.6)); const dl = new THREE.DirectionalLight('#ffe0b0', 1.8); S.add(dl);
+    const av = buildAvatar(a, o.standing ? { standing: true } : {}), st = stool(); S.add(av); if (!o.standing) S.add(st); S.updateMatrixWorld(true);
+    const size = av.scale.x, P = parts(av), stoolM = []; st.traverse((m) => { if (m.isMesh) stoolM.push(m); });
+    const hide = (m) => m.material.side === THREE.BackSide || m.material.transparent || m.visible === false;
+    const A = new Float32Array(W * H), red = new Uint8Array(W * H);
+    views.forEach(([azd, eld], vi) => {
+      cam.fov = o.head ? 15 : 34; cam.updateProjectionMatrix(); aim(azd * Math.PI / 180, eld * Math.PI / 180, size, o.head ? 0.64 : null); dl.position.copy(cam.position).add(new THREE.Vector3(0.8, 1.5, 0));
+      R.setRenderTarget(lit); R.setClearColor('#4a2e1a', 1); R.clear(); R.render(S, cam); R.readRenderTargetPixels(lit, 0, 0, W, H, lb); R.setRenderTarget(null);
+      let un = swap(P.all.concat(stoolM), (m) => hide(m) ? null : m.userData.stool ? M_STOOL : m.material.side === THREE.DoubleSide ? M_ALWAYS : M_FACE); let b = read(S);
+      for (let q = 0; q < W * H; q++) { red[q] = b[q * 4] > 200 ? 1 : 0; A[q] = (b[q * 4 + 1] * 256 + b[q * 4 + 2]) / 65535 * 4; }
+      un(); un = swap(P.all.concat(stoolM), (m) => isLine(m) ? M_LINE : hide(m) ? null : m.material.side === THREE.DoubleSide ? M_ALWAYS : M_FRONT); b = read(S); un();
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = y * W + x, t = ((H - 1 - y) * W + x) * 4; let c = [lb[q * 4], lb[q * 4 + 1], lb[q * 4 + 2]];
+        if (red[q]) { const d = (b[q * 4 + 1] * 256 + b[q * 4 + 2]) / 65535 * 4; if (b[q * 4 + 1] + b[q * 4 + 2] === 0) c = [255, 0, 230]; else if (d - A[q] > 0.06) c = [255, 240, 0]; }
+        img.data[t] = c[0]; img.data[t + 1] = c[1]; img.data[t + 2] = c[2]; img.data[t + 3] = 255; }
+      tg.putImageData(img, 0, 0); const X = ((i % per) * views.length + vi) * cw, Y = Math.floor(i / per) * ch; g.drawImage(tmp, X, Y, cw, ch);
+      if (vi === 0) { g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(X, Y, g.measureText(nm).width + 10, 16); g.fillStyle = '#fff'; g.font = '11px sans-serif'; g.fillText(nm, X + 4, Y + 12); }
+    });
+    dispose(av);
+  });
+  cam.fov = 34; cam.updateProjectionMatrix();
+  return [c2d.width, c2d.height];
+};
+window.__ready = true;
+</script></body></html>
