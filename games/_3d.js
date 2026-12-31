@@ -12,7 +12,7 @@
   function ready() {
     if (T) return Promise.resolve(T);
     if (window.IZ3D && window.IZ3D.THREE) { T = window.IZ3D.THREE; return Promise.resolve(T); }
-    return wait || (wait = import('../vendor/three/build/three.module.js').then(function (m) { T = m; return T; }, function (e) { wait = null; throw e; }));
+    return wait || (wait = import('../vendor/three/build/three.module.js').then(function (m) { T = m; return T; }, function (e) { wait = null; throw navigator.onLine === false ? e : no3d(); }));
   }
   function no3d() { var e = new Error('3D が使えない'); e.no3d = true; return e; }
 

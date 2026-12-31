@@ -212,10 +212,10 @@
       G = game; kit = makeKit(); kit.g = g; kit.root = root; kit.canvas = cv;
       var w = root.querySelector('.izg-wait'); if (w) w.remove();
       resize(); window.addEventListener('resize', resize);
-      cv.addEventListener('pointerdown', function (e) { try { cv.setPointerCapture(e.pointerId); } catch (e2) {} if (G.pointer) G.pointer(kit, pos(e), 'down', e); });   // 指が 画面の外に出ても はなした所まで 受け取る
-      cv.addEventListener('pointermove', function (e) { if (G.pointer && (e.buttons || e.pointerType === 'touch')) G.pointer(kit, pos(e), 'move', e); });
-      cv.addEventListener('pointerup', function (e) { if (G.pointer) G.pointer(kit, pos(e), 'up', e); });
-      cv.addEventListener('pointercancel', function (e) { if (G.pointer) G.pointer(kit, pos(e), 'cancel', e); });   // スマホの 通知・ホームのスワイプで 指が とりけされたとき(11-22 ボウリングが「はなすと投げる」のまま止まっていた)
+      cv.addEventListener('pointerdown', function (e) { try { cv.setPointerCapture(e.pointerId); } catch (e2) {} if (G && G.pointer) G.pointer(kit, pos(e), 'down', e); });   // 指が 画面の外に出ても はなした所まで 受け取る
+      cv.addEventListener('pointermove', function (e) { if (G && G.pointer && (e.buttons || e.pointerType === 'touch')) G.pointer(kit, pos(e), 'move', e); });
+      cv.addEventListener('pointerup', function (e) { if (G && G.pointer) G.pointer(kit, pos(e), 'up', e); });
+      cv.addEventListener('pointercancel', function (e) { if (G && G.pointer) G.pointer(kit, pos(e), 'cancel', e); });   // スマホの 通知・ホームのスワイプで 指が とりけされたとき(11-22 ボウリングが「はなすと投げる」のまま止まっていた)
       window.addEventListener('keydown', onKey);
       if (G.init) G.init(kit);
       draw(); startScreen();
