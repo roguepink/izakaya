@@ -63,7 +63,7 @@
       if (d.length !== 3) return null;
       var st = fromJst(+d[0], +d[1] - 1, +d[2], a[0], a[1]), en = fromJst(+d[0], +d[1] - 1, +d[2], e[0], e[1]);
       if (en <= st) en += DAY;
-      return { key: sessKey(st), start: st, end: en, plan: { title: ev.title || '', master: ev.master || '', seats: ev.seats || 0, message: ev.message || '', cancel: !!ev.cancel } };
+      return { key: sessKey(st), start: st, end: en, doors: ev.doors, plan: { title: ev.title || '', master: ev.master || '', seats: ev.seats || 0, message: ev.message || '', cancel: !!ev.cancel } };
     }).filter(Boolean);
   }
   /* その回の決まり(店の名前・マスター・席の数・ひとこと・休み)。news.json の上に 店のデータを重ねる */
@@ -76,7 +76,7 @@
   }
   function upcoming(now, days, withCancelled) {
     var out = [], seen = {};
-    function add(x) { var ex = tree && tree.state && tree.state.ext; if (ex && ex.for === x.key && ex.min > 0) x = { start: x.start, end: x.end + Math.min(ex.min, EXT_MAX) * MIN, key: x.key, ext: Math.min(ex.min, EXT_MAX) };   // 大将が延長した回(state.ext)
+    function add(x) { var ex = tree && tree.state && tree.state.ext; if (ex && ex.for === x.key && ex.min > 0) x = { start: x.start, end: x.end + Math.min(ex.min, EXT_MAX) * MIN, key: x.key, doors: x.doors, ext: Math.min(ex.min, EXT_MAX) };   // 大将が延長した回(state.ext)
       if (seen[x.key] || x.end <= now || x.start > now + (days + 1) * DAY) return; seen[x.key] = 1; out.push(x); }
     var evs = newsEvents(), evDays = {};
     evs.forEach(function (e) { evDays[dayOf(e.start)] = 1; });
@@ -94,7 +94,7 @@
         add({ start: st, end: en, key: k });
       });
     }
-    evs.forEach(function (e) { add({ start: e.start, end: e.end, key: e.key }); });
+    evs.forEach(function (e) { add({ start: e.start, end: e.end, key: e.key, doors: e.doors }); });
     Object.keys(sched).forEach(function (k) {   // 臨時の日
       var t = sched[k]; if (!t || !t.extra) return;
       var st = keyTs(k); if (!st) return;
@@ -146,6 +146,8 @@
     $('schedule').innerHTML = scheduleText();
   }
 
+  /* 開店の何分前から入れるか。news.json の回に doors があれば その回だけ そちら(0 = 開店の時刻から) */
+  function doorsMin(s) { return s.doors >= 0 && s.doors !== '' && s.doors != null ? +s.doors : SHOP.DOORS_OPEN_BEFORE; }
   var EXT_MAX = 180;   // 延長は 合わせて3時間まで(ノブさん 11-23「営業時間を伸ばす場合がある」)
   function status(now) {
     var st = (tree && tree.state) || {};
@@ -154,8 +156,8 @@
     }
     var list = upcoming(now, 8);
     var s = list[0];
-    if (s && st.closedAt && st.closedAt >= s.start - SHOP.DOORS_OPEN_BEFORE * MIN && st.closedAt < s.end) { s = list[1]; }   // 早じまいした回
-    if (s && now >= s.start - SHOP.DOORS_OPEN_BEFORE * MIN) {
+    if (s && st.closedAt && st.closedAt >= s.start - doorsMin(s) * MIN && st.closedAt < s.end) { s = list[1]; }   // 早じまいした回
+    if (s && now >= s.start - doorsMin(s) * MIN) {
       return { phase: now >= s.start ? 'open' : 'doors', start: s.start, end: s.end, key: s.key, ext: s.ext || 0, lastCall: now >= s.end - SHOP.LAST_CALL_BEFORE * MIN };
     }
     return { phase: 'closed', next: s || null };
