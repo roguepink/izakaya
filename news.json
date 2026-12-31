@@ -2,7 +2,7 @@
  "shop": "居酒屋ノブ",
  "free": "すべて無料です",
  "weekly": [{ "day": 5, "start": "21:00", "end": "22:00" }],
- "events": [],
+ "events": [{ "date": "2026-12-31", "start": "22:00", "end": "23:00" }],
  "notice": "",
  "app": "https://roguepink.github.io/izakaya/",
  "firebase": ""

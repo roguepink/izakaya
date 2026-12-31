@@ -37,7 +37,7 @@
   .top { display: block; text-align: right; font-size: 13px; color: var(--mute); text-decoration: none; margin: -2px 0 8px; }
   .go { display: block; text-align: center; margin: 26px auto 8px; max-width: 360px; background: var(--red); color: #fff; font-weight: 900; font-size: 18px; text-decoration: none; border-radius: 999px; padding: 14px; box-shadow: 0 4px 0 #7a1810; }
   footer { text-align: center; color: var(--mute); font-size: 13px; margin-top: 18px; }
-  body.in-app .go { display: none; }
+  body.in-app .go, body.in-app footer .hp { display: none; }
 </style>
 </head>
 <body>
@@ -178,7 +178,7 @@
 </section>
 
 <a class="go" href="./">🏮 お店を開く</a>
-<footer>居酒屋ノブ</footer>
+<footer>居酒屋ノブ <span class="hp">・ <a href="https://www.roguepink.com/" style="color:inherit">ROGUE PINK</a></span></footer>
 </div>
 <script>
   // アプリの「？」から開いたとき(#app)は、「お店を開く」などを出さない
